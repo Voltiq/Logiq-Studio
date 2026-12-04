@@ -596,4 +596,14 @@ language server, the debugger (JavaFX too), Git, diagrams, the object bench, spl
 - [x] The designer beside the code: icons only in the palette, the settings below the window
 
 ### Not tested yet
-- JUnit itself (its download), Kotlin, Gradle, and the language servers for Python, PHP and Kotlin
+- Kotlin, Gradle, and the language servers for Python, PHP and Kotlin
+
+## 1.12.2 — JUnit tested in the app (2026-12-04)
+
+JUnit downloaded by the app and run in a project with its own library: parameterised, nested, disabled and failing tests.
+
+- [x] **Stop** ends tests that never end; closing the app ends them too (they ran on unseen)
+- [x] Clicking a failed test goes to the line that failed; nested and parameterised tests open at their method
+- [x] JUnit 4's report is read as well (not tried with a JUnit 4 project yet); a run that fails says why in Output
+- [x] Stopping JShell, or closing the app, ends an endless loop in it; two clicks on Start no longer start two
+- [x] The update window formats the release notes instead of showing `**` and backticks

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { parseReport, testSkeleton } from "./tools";
+import { failedLine, parseReport, testSkeleton } from "./tools";
 import { splitArgs } from "./runConfig";
 import { layoutTrace, traceToPlantUml } from "../uml/SequenceView";
 import { parseJava } from "../uml/javaParser";
@@ -20,6 +20,8 @@ describe("JUnit report", () => {
     expect(cases.map((c) => `${c.cls}.${c.name}:${c.status}`)).toEqual(["shapes.CircleTest.area:passed", "shapes.CircleTest.moveBy:failed", "shapes.CircleTest.broken:error", "shapes.SquareTest.later:skipped"]);
     expect(cases[1].message).toBe("expected: <2.0> but was: <1.0>");
     expect(cases[1].detail).toContain("CircleTest.java:14");
+    expect(failedLine(cases[1])).toBe(14);
+    expect(failedLine(cases[0])).toBeUndefined();
     expect(parseReport("")).toEqual([]);
   });
 

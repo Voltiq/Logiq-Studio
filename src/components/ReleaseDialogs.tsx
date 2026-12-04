@@ -15,6 +15,29 @@ import { applyEditorSettings } from "../lib/actions";
 import { applyTheme } from "../lib/theme";
 import { t } from "../lib/i18n";
 
+/** Bold and code in a line; everything else stays text (the notes come from the network). */
+function inline(text: string) {
+  return text.split(/(\*\*.+?\*\*|`[^`]+`)/).map((s, i) => (i % 2 === 0 ? s : s.startsWith("`") ? <code key={i}>{s.slice(1, -1)}</code> : <strong key={i}>{s.slice(2, -2)}</strong>));
+}
+
+/** Release notes: paragraphs and lists. How to install by hand is of no use here. */
+export function Notes({ text }: { text: string }) {
+  const blocks = text
+    .replace(/\r/g, "")
+    .replace(/^\*\*Install:\*\*[^]*$/m, "")
+    .trim()
+    .split(/\n\s*\n|\n(?=- )/);
+  return (
+    <div className="update-notes" tabIndex={0}>
+      {blocks.map((b, i) => (
+        <p key={i} className={b.startsWith("- ") ? "is-item" : undefined}>
+          {inline(b.replace(/^(- |#+ )/, "").replace(/\s*\n\s*/g, " "))}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /* A newer version: what's new, and the choice to install it now, later, or not at all. */
 export function UpdateDialog({ d }: { d: Extract<Dialog, { kind: "update" }> }) {
   const update = d.update;
@@ -67,7 +90,7 @@ export function UpdateDialog({ d }: { d: Extract<Dialog, { kind: "update" }> }) 
           {t("Save your files first: with “Keep unsaved changes when closing” off, changes that are not saved are lost when Logiq Studio restarts.")}
         </p>
       )}
-      {update.body?.trim() && <pre className="update-notes">{update.body.trim()}</pre>}
+      {update.body?.trim() && <Notes text={update.body} />}
       <Checkbox checked={quiet} onChange={setQuiet} disabled={installing} label={t("Don’t look for updates at start")} />
       {installing && <ProgressBar value={progress ?? 0} indeterminate={progress === null} label={t("Downloading the update")} />}
       {error && (

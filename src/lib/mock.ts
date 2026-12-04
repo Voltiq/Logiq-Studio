@@ -401,7 +401,7 @@ export function installMock() {
           return {
             ok: false,
             output: "",
-            report: '<testsuite><testcase name="area()" classname="CircleTest" time="0.012"/><testcase name="moveBy()" classname="CircleTest" time="0.003"><failure message="expected: &lt;2.0&gt; but was: &lt;1.0&gt;" type="org.opentest4j.AssertionFailedError">stack</failure></testcase></testsuite>',
+            reports: ['<testsuite><testcase name="area()" classname="CircleTest" time="0.012"/><testcase name="moveBy()" classname="CircleTest" time="0.003"><failure message="expected: &lt;2.0&gt; but was: &lt;1.0&gt;" type="org.opentest4j.AssertionFailedError">stack</failure></testcase></testsuite>'],
           };
         case "tools_find":
           return TOOLS[a.kind as string] ?? [];

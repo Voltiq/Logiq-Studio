@@ -2,7 +2,11 @@
 
 .update-warning { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--text); font-size: var(--font-size-small); line-height: 1.45; }
 .update-warning svg { flex: none; margin-top: 2px; color: var(--warning); }
-.update-notes { max-height: 14rem; margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-1); color: var(--text-subtle); font: 400 12.5px/1.55 var(--font-body); white-space: pre-wrap; }
+.update-notes { max-height: 14rem; margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-1); color: var(--text-subtle); font: 400 12.5px/1.55 var(--font-body); }
+.update-notes p { margin: 0 0 8px; }
+.update-notes p:last-child { margin-bottom: 0; }
+.update-notes .is-item { display: list-item; margin-left: 16px; list-style: disc; }
+.update-notes strong { color: var(--text); font-weight: var(--font-weight-semibold); }
 .settings-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Manual */

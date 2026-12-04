@@ -3,16 +3,18 @@ import { ChevronRight, CircleCheck, CircleMinus, CircleX, CornerDownLeft, Play, 
 import { openFile } from "../lib/actions";
 import { t } from "../lib/i18n";
 import { cx } from "../lib/utils";
-import { runTests, shellSend, startShell, stopShell, useShell, useTests, type TestCase } from "../lib/tools";
+import { failedLine, runTests, shellSend, startShell, stopShell, stopTests, useShell, useTests, type TestCase } from "../lib/tools";
 import { javaIndex } from "../uml/javaIndex";
 import { Button, IconButton } from "./ui/Button";
 import { Spinner } from "./ui/Feedback";
 
 function openTest(c: TestCase) {
-  const type = javaIndex.types().find((x) => x.qualifiedName === c.cls);
+  // A nested class is Outer$Inner in the report, a repeated test grows(int)[2].
+  const cls = c.cls.replace(/\$/g, ".");
+  const type = javaIndex.types().find((x) => x.qualifiedName === cls);
   if (!type) return;
-  const m = type.methods.find((x) => x.name === c.name);
-  void openFile(type.path, { line: m?.line ?? type.line });
+  const m = type.methods.find((x) => x.name === c.name.replace(/[([].*$/, ""));
+  void openFile(type.path, { line: failedLine(c) ?? m?.line ?? type.line });
 }
 
 /* JUnit results: classes with their tests, failures with the message and where. */
@@ -22,6 +24,7 @@ export function TestsPanel() {
   const groups = useMemo(() => {
     const m = new Map<string, TestCase[]>();
     for (const c of cases) m.set(c.cls, [...(m.get(c.cls) ?? []), c]);
+    for (const list of m.values()) list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     return [...m];
   }, [cases]);
   const failed = cases.filter((c) => c.status === "failed" || c.status === "error").length;
@@ -38,12 +41,19 @@ export function TestsPanel() {
             {t("Run failed class again")}
           </Button>
         )}
-        {ranAt && (
+        {ranAt && status !== "running" && (
           <span className={cx("tests-summary", failed ? "is-failed" : "is-passed")}>
             {failed ? t("{0} failed, {1} passed", failed, passed) : t("{0} passed", passed)}
           </span>
         )}
-        {status === "running" && <Spinner size={14} label={t("Running")} />}
+        {status === "running" && (
+          <>
+            <Button spacing="compact" iconBefore={Square} onClick={() => void stopTests()}>
+              {t("Stop")}
+            </Button>
+            <Spinner size={14} label={t("Running")} />
+          </>
+        )}
       </div>
       <div className="tests-list">
         {!ranAt && <p className="output-empty">{t("Write test classes with JUnit 5 (@Test methods), then run them here. The UML diagram's class menu creates one for a class.")}</p>}
@@ -57,7 +67,7 @@ export function TestsPanel() {
                   <ChevronRight size={13} />
                 </span>
                 {bad ? <CircleX size={14} className="test-icon is-failed" aria-hidden="true" /> : <CircleCheck size={14} className="test-icon is-passed" aria-hidden="true" />}
-                <span>{cls.replace(/^.*\./, "")}</span>
+                <span>{cls.replace(/^.*\./, "").replace(/\$/g, ".")}</span>
                 <span className="test-time">{list.reduce((n, c) => n + c.time, 0).toFixed(3)} s</span>
                 <IconButton
                   icon={Play}

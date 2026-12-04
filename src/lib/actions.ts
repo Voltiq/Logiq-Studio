@@ -1363,6 +1363,7 @@ async function restoreSession(): Promise<boolean> {
 export async function requestCloseWindow() {
   const win = getCurrentWindow();
   if (get().run.status === "running") await api.runStop().catch(() => {});
+  await Promise.all([api.testsStop(), api.shellStop()]).catch(() => {});
   const dirty = get().tabs.filter((x) => x.dirty);
   // With hot exit the unsaved text is kept and comes back on the next start; when it can't be
   // kept (very large files don't fit the storage), ask as without hot exit.

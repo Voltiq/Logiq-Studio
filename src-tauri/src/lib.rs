@@ -70,6 +70,7 @@ pub fn run() {
         .manage(bench::Bench::default())
         .manage(debug::Debugger::default())
         .manage(tools::JShell::default())
+        .manage(tools::Tests::default())
         .manage(lsp::Servers::default())
         .manage(terminal::Terminals::default())
         .manage(git::GitJobs::default())
@@ -137,6 +138,7 @@ pub fn run() {
             tools::javafx_find,
             tools::javafx_download,
             tools::junit_run,
+            tools::junit_stop,
             lsp::lsp_send,
             lsp::lsp_stop,
             lsp::jdtls_status,

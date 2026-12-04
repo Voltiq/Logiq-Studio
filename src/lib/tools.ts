@@ -26,8 +26,20 @@ interface ShellState {
 export const useShell = create<ShellState>(() => ({ running: false, text: "", history: [] }));
 
 let shellListening = false;
+let shellStarting = false;
 
 export async function startShell() {
+  // Starting takes a moment: a second click must not start a second JShell.
+  if (shellStarting || useShell.getState().running) return;
+  shellStarting = true;
+  try {
+    await beginShell();
+  } finally {
+    shellStarting = false;
+  }
+}
+
+async function beginShell() {
   const root = get().root;
   if (!root) return;
   if (!shellListening) {
@@ -72,6 +84,8 @@ interface TestState {
   cases: TestCase[];
   output: string;
   ranAt: number | null;
+  /** Stop was clicked. */
+  stopped?: boolean;
 }
 
 export const useTests = create<TestState>(() => ({ status: "idle", cases: [], output: "", ranAt: null }));
@@ -123,6 +137,20 @@ async function launcher(): Promise<string | null> {
   });
 }
 
+/** The line of a test class where a test failed, from the stack trace. */
+export function failedLine(c: TestCase): number | undefined {
+  const file = c.cls.replace(/^.*\./, "").replace(/\$.*$/, "");
+  const at = [...(c.detail ?? "").matchAll(/\(([^():]+)\.java:(\d+)\)/g)].find((m) => m[1] === file);
+  return at && Number(at[2]);
+}
+
+/** Ends the tests that are running (one may never end by itself). */
+export async function stopTests() {
+  if (useTests.getState().status !== "running") return;
+  useTests.setState({ stopped: true });
+  await api.testsStop().catch(() => {});
+}
+
 /** Runs all tests, a class, or one method (`Class#method`). */
 export async function runTests(select?: string) {
   const root = get().root;
@@ -143,15 +171,23 @@ export async function runTests(select?: string) {
   }
   const jar = await launcher();
   if (!jar) return;
-  if (!(await compileJava(true))) return;
-  useTests.setState({ status: "running" });
+  if (!(await compileJava(true)) || useTests.getState().status === "running") return;
+  useTests.setState({ status: "running", stopped: false });
   set({ panelOpen: true, panelTab: "tests" });
   try {
-    const r = await invoke<{ ok: boolean; output: string; report: string }>("junit_run", { root, jdkHome: jdk(), launcher: jar, select: select ?? null });
-    const cases = parseReport(r.report);
+    const r = await invoke<{ ok: boolean; output: string; reports: string[] }>("junit_run", { root, jdkHome: jdk(), launcher: jar, select: select ?? null });
+    if (useTests.getState().stopped) {
+      useTests.setState({ status: "idle" });
+      toast("info", t("Tests stopped"));
+      return;
+    }
+    const cases = r.reports.flatMap(parseReport);
     useTests.setState({ status: "idle", cases, output: r.output, ranAt: Date.now() });
     const failed = cases.filter((c) => c.status === "failed" || c.status === "error").length;
-    if (!cases.length) toast("info", t("No tests found"), t("Write methods with @Test in a class, for example CircleTest."));
+    if (!cases.length && !r.ok) {
+      appendOutput("stderr", r.output.trimEnd() + "\n");
+      toast("error", t("The tests didn't run"), t("The Output panel says why."));
+    } else if (!cases.length) toast("info", t("No tests found"), t("Write methods with @Test in a class, for example CircleTest."));
     else if (failed) toast("error", t("{0} of {1} tests failed", failed, cases.length));
     else toast("success", t("All {0} tests passed", cases.length));
   } catch (e) {

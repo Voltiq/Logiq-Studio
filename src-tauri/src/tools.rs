@@ -115,8 +115,9 @@ pub async fn jshell_start(app: AppHandle, root: String, jdk_home: Option<String>
 
 fn start_jshell(app: AppHandle, root: String, jdk_home: Option<String>) -> Result<(), String> {
     let state = app.state::<JShell>();
-    jshell_stop(app.state::<JShell>());
+    // Counted first: what an earlier JShell says while it ends isn't shown.
     let shell = SHELLS.fetch_add(1, Ordering::SeqCst) + 1;
+    jshell_stop(app.state::<JShell>());
     let dir = std::env::temp_dir().join("logiq-jshell");
     let mut cmd = jshell_command(Path::new(&root), &jdk_home, &dir);
     cmd.stdin(Stdio::piped())
@@ -149,6 +150,9 @@ pub fn jshell_stop(state: State<JShell>) {
     if let Ok(mut slot) = state.0.lock() {
         if let Some(mut s) = slot.take() {
             let _ = s.stdin.write_all(b"/exit\n");
+            // The code runs in a second process, which an endless loop would keep alive.
+            #[cfg(windows)]
+            let _ = no_window(Command::new("taskkill").args(["/T", "/F", "/PID", &s.child.id().to_string()])).output();
             let _ = s.child.kill();
         }
     }
@@ -394,13 +398,32 @@ fn sha1_hex(data: &[u8]) -> String {
 pub struct TestRun {
     ok: bool,
     output: String,
-    /// The XML report (legacy JUnit format), empty when none was written.
-    report: String,
+    /// The XML reports (legacy JUnit format): one for JUnit 5's tests, one for JUnit 4's.
+    reports: Vec<String>,
+}
+
+/// The test run in progress, so that a test that never ends can be stopped.
+#[derive(Default)]
+pub struct Tests(Mutex<Option<Child>>);
+
+#[tauri::command]
+pub fn junit_stop(state: State<Tests>) {
+    if let Some(child) = state.0.lock().ok().as_mut().and_then(|c| c.as_mut()) {
+        let _ = child.kill();
+    }
+}
+
+fn read_all(source: Option<impl Read>) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    if let Some(mut s) = source {
+        let _ = s.read_to_end(&mut bytes);
+    }
+    bytes
 }
 
 /// Runs every test class in `<root>/out` (or one class / one method) with the console launcher.
 #[tauri::command]
-pub async fn junit_run(root: String, jdk_home: Option<String>, launcher: String, select: Option<String>) -> Result<TestRun, String> {
+pub async fn junit_run(app: AppHandle, root: String, jdk_home: Option<String>, launcher: String, select: Option<String>) -> Result<TestRun, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = PathBuf::from(root);
         let reports = root.join("out").join("test-reports");
@@ -427,16 +450,24 @@ pub async fn junit_run(root: String, jdk_home: Option<String>, launcher: String,
                 cmd.arg("--scan-class-path");
             }
         }
-        let out = no_window(&mut cmd).output().map_err(err)?;
-        let report = std::fs::read_dir(&reports)
-            .ok()
-            .and_then(|rd| rd.flatten().map(|e| e.path()).find(|p| p.extension().map(|e| e == "xml").unwrap_or(false)))
-            .and_then(|p| std::fs::read_to_string(p).ok())
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = no_window(&mut cmd).spawn().map_err(err)?;
+        let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+        let tests = app.state::<Tests>();
+        *tests.0.lock().map_err(err)? = Some(child);
+        let errors = std::thread::spawn(move || read_all(stderr));
+        let mut output = read_all(stdout);
+        output.extend(errors.join().unwrap_or_default());
+        let child = tests.0.lock().map_err(err)?.take();
+        let ok = child.and_then(|mut c| c.wait().ok()).map(|s| s.success()).unwrap_or(false);
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&reports)
+            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "xml").unwrap_or(false)).collect())
             .unwrap_or_default();
+        files.sort();
         Ok(TestRun {
-            ok: out.status.success(),
-            output: format!("{}{}", crate::fs::decode(&out.stdout), crate::fs::decode(&out.stderr)).replace("\r\n", "\n"),
-            report,
+            ok,
+            output: crate::fs::decode(&output).replace("\r\n", "\n"),
+            reports: files.iter().filter_map(|p| std::fs::read_to_string(p).ok()).collect(),
         })
     })
     .await

@@ -583,6 +583,8 @@ export const de: Record<string, string> = {
   "Write methods with @Test in a class, for example CircleTest.": "Schreibe Methoden mit @Test in eine Klasse, zum Beispiel CircleTest.",
   "{0} of {1} tests failed": "{0} von {1} Tests fehlgeschlagen",
   "All {0} tests passed": "Alle {0} Tests bestanden",
+  "Tests stopped": "Tests gestoppt",
+  "The Output panel says why.": "Der Grund steht im Ausgabe-Panel.",
   "The tests didn't run": "Die Tests liefen nicht",
   "The test wasn't created": "Der Test wurde nicht erstellt",
   "No class has a main method": "Keine Klasse hat eine main-Methode",

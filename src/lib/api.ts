@@ -46,6 +46,8 @@ export const api = {
   runNode: (file: string, node: string | null) => invoke<number>("run_node", { file, node }),
   runStdin: (runId: number, text: string) => invoke<void>("run_stdin", { runId, text }),
   runStop: () => invoke<void>("run_stop"),
+  shellStop: () => invoke<void>("jshell_stop"),
+  testsStop: () => invoke<void>("junit_stop"),
 };
 
 export const events = {
