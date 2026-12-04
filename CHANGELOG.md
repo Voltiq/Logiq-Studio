@@ -2,6 +2,16 @@
 
 What changed in each version of Logiq Studio. The release workflow publishes a version's section as its release notes, and installed copies show it when they offer the update.
 
+## 1.12.1
+
+Fixes found by testing the installed app:
+
+- **Unsaved text is no longer lost** when Logiq Studio is started by opening a file or folder: the last session comes back first.
+- **The GUI designer works with a real mouse**: moving, resizing and drawing components, and a double-click to open a handler, did nothing before. Next to the code, where there is little room, it shows icons only and puts the settings below the window.
+- **JShell and JUnit** find the libraries in a project's `lib` folder, and JShell knows classes without a package.
+- The **Java language server** notices libraries added while it runs, so JavaFX code no longer stays red.
+- A mistake is shown once instead of twice, **Stop** is no longer reported as an error, and compiled classes stay out of Git.
+
 ## 1.12.0
 
 - **JavaFX windows run**: **Run** in a JavaFX window's designer (or Run → Add JavaFX to the project) downloads OpenJFX 21 (about 9.4 MB) from Maven Central into the project's `lib/javafx` folder, after asking; then compiling, running, debugging, the object bench, JUnit and JShell all find it. The first JavaFX window of a project gets a class that opens it, and there is a **JavaFX window** project template.
