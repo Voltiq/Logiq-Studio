@@ -6,8 +6,9 @@ use serde::Serialize;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -23,7 +24,10 @@ struct Shell {
 #[derive(Default)]
 pub struct JShell(Mutex<Option<Shell>>);
 
-fn pump(app: AppHandle, mut source: impl Read + Send + 'static) {
+/// Which JShell is the current one: the end of an earlier one (stopped, then started again) says nothing about it.
+static SHELLS: AtomicU32 = AtomicU32::new(0);
+
+fn pump(app: AppHandle, shell: u32, mut source: impl Read + Send + 'static) {
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
         let mut text = Utf8Stream::default();
@@ -32,27 +36,90 @@ fn pump(app: AppHandle, mut source: impl Read + Send + 'static) {
                 break;
             }
             let s = text.push(&buf[..n]).replace("\r\n", "\n");
-            if !s.is_empty() {
+            if !s.is_empty() && SHELLS.load(Ordering::SeqCst) == shell {
                 let _ = app.emit("jshell-output", s);
             }
         }
-        let _ = app.emit("jshell-exit", ());
+        if SHELLS.load(Ordering::SeqCst) == shell {
+            let _ = app.emit("jshell-exit", ());
+        }
     });
 }
 
-/// Starts JShell with the project's compiled classes on the class path.
-#[tauri::command]
-pub fn jshell_start(app: AppHandle, state: State<JShell>, root: String, jdk_home: Option<String>) -> Result<(), String> {
-    jshell_stop(state.clone());
-    let root = PathBuf::from(root);
-    let mut cmd = Command::new(java_bin(&jdk_home, "jshell"));
-    cmd.current_dir(&root)
+/// JShell can't reach classes that have no package (Java's rule), and most small projects have only those. They are
+/// compiled once more with a package of their own, which JShell then imports; each file keeps its imports. Returns
+/// the folder of the classes; none when there are none, or they don't compile.
+fn jshell_classes(root: &Path, jdk_home: &Option<String>, dir: &Path) -> Option<PathBuf> {
+    let _ = std::fs::remove_dir_all(dir);
+    let src = dir.join("src");
+    std::fs::create_dir_all(&src).ok()?;
+    let mut list = String::new();
+    for f in crate::runner::java_sources(root) {
+        let name = f.file_name()?.to_string_lossy().to_string();
+        let Ok(bytes) = std::fs::read(&f) else { continue };
+        let text = crate::fs::decode(&bytes);
+        if name == "module-info.java" || text.lines().any(|l| l.trim_start().starts_with("package ")) {
+            continue;
+        }
+        let copy = src.join(&name);
+        std::fs::write(&copy, format!("package project; {}", text.trim_start_matches('\u{feff}'))).ok()?;
+        list.push_str(&format!("\"{}\"\n", copy.to_string_lossy().replace('\\', "/")));
+    }
+    if list.is_empty() {
+        return None;
+    }
+    let argfile = dir.join("files.txt");
+    std::fs::write(&argfile, list).ok()?;
+    let classes = dir.join("classes");
+    let mut cmd = Command::new(java_bin(jdk_home, "javac"));
+    cmd.current_dir(root)
+        .args(["-encoding", "UTF-8", "-nowarn", "-proc:none", "-d"])
+        .arg(&classes)
+        .arg("-cp")
+        .arg(class_path(root, &root.join("out")))
+        .args(crate::runner::javafx_args(root))
+        .arg(format!("@{}", argfile.to_string_lossy()));
+    no_window(&mut cmd).output().ok()?.status.success().then_some(classes)
+}
+
+/// JShell with the project's classes: those in packages from `out`, the others imported (see jshell_classes).
+fn jshell_command(root: &Path, jdk_home: &Option<String>, dir: &Path) -> Command {
+    let mut cp = crate::runner::class_path_files(root, &root.join("out"));
+    let mut startup = None;
+    if let Some(classes) = jshell_classes(root, jdk_home, dir) {
+        let file = dir.join("imports.jsh");
+        if std::fs::write(&file, "import project.*;\n").is_ok() {
+            cp = format!("{}{}{cp}", classes.to_string_lossy(), if cp.is_empty() { "" } else if cfg!(windows) { ";" } else { ":" });
+            startup = Some(file);
+        }
+    }
+    let mut cmd = Command::new(java_bin(jdk_home, "jshell"));
+    cmd.current_dir(root)
         .args(["-J-Dfile.encoding=UTF-8", "-J-Dstdout.encoding=UTF-8", "-J-Dstdin.encoding=UTF-8", "-J-Duser.language=en"])
-        .args(["-R-Dfile.encoding=UTF-8", "-R-Dstdout.encoding=UTF-8", "-R-Dstderr.encoding=UTF-8"])
-        .arg("--class-path")
-        .arg(class_path(&root, &root.join("out")))
-        .args(crate::runner::javafx_args(&root))
-        .stdin(Stdio::piped())
+        .args(["-R-Dfile.encoding=UTF-8", "-R-Dstdout.encoding=UTF-8", "-R-Dstderr.encoding=UTF-8"]);
+    if !cp.is_empty() {
+        cmd.arg("--class-path").arg(cp);
+    }
+    cmd.args(crate::runner::javafx_args(root));
+    if let Some(file) = startup {
+        cmd.args(["--startup", "DEFAULT", "--startup"]).arg(file);
+    }
+    cmd
+}
+
+/// Starts JShell with the project's compiled classes.
+#[tauri::command]
+pub async fn jshell_start(app: AppHandle, root: String, jdk_home: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || start_jshell(app, root, jdk_home)).await.map_err(err)?
+}
+
+fn start_jshell(app: AppHandle, root: String, jdk_home: Option<String>) -> Result<(), String> {
+    let state = app.state::<JShell>();
+    jshell_stop(app.state::<JShell>());
+    let shell = SHELLS.fetch_add(1, Ordering::SeqCst) + 1;
+    let dir = std::env::temp_dir().join("logiq-jshell");
+    let mut cmd = jshell_command(Path::new(&root), &jdk_home, &dir);
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = no_window(&mut cmd).spawn().map_err(|e| {
@@ -62,8 +129,8 @@ pub fn jshell_start(app: AppHandle, state: State<JShell>, root: String, jdk_home
             e.to_string()
         }
     })?;
-    pump(app.clone(), child.stdout.take().ok_or("no output")?);
-    pump(app, child.stderr.take().ok_or("no error output")?);
+    pump(app.clone(), shell, child.stdout.take().ok_or("no output")?);
+    pump(app.clone(), shell, child.stderr.take().ok_or("no error output")?);
     let stdin = child.stdin.take().ok_or("no input")?;
     *state.0.lock().map_err(err)? = Some(Shell { child, stdin });
     Ok(())
@@ -346,7 +413,7 @@ pub async fn junit_run(root: String, jdk_home: Option<String>, launcher: String,
             .arg(&launcher)
             .arg("execute")
             .arg("--class-path")
-            .arg(class_path(&root, &root.join("out")))
+            .arg(crate::runner::class_path_files(&root, &root.join("out")))
             .args(["--disable-banner", "--details=tree", "--details-theme=ascii", "--reports-dir"])
             .arg(&reports);
         match select.as_deref() {
@@ -379,6 +446,26 @@ pub async fn junit_run(root: String, jdk_home: Option<String>, launcher: String,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A class without a package, in a folder with a space and a library folder: JShell can use it.
+    #[test]
+    fn jshell_knows_classes_without_a_package() {
+        let Some(jdk) = crate::runner::detect_jdks().into_iter().next() else { return };
+        let home = Some(jdk.home);
+        let base = std::env::temp_dir().join(format!("logiq jshell test {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("my project");
+        std::fs::create_dir_all(root.join("lib")).unwrap();
+        std::fs::write(root.join("Counter.java"), "import java.util.*;\npublic class Counter { private List<Integer> all = new ArrayList<>(); public void add(int n) { all.add(n); } public int total() { return all.stream().mapToInt(i -> i).sum(); } }").unwrap();
+        std::fs::write(root.join("Uses.java"), "public class Uses { public static int two() { Counter c = new Counter(); c.add(2); return c.total(); } }").unwrap();
+        let mut cmd = jshell_command(&root, &home, &base.join("shell"));
+        let mut child = no_window(cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(b"new Counter().total() + 41\nUses.two() + 5\n/exit\n").unwrap();
+        let out = child.wait_with_output().unwrap();
+        let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(text.contains("==> 41") && text.contains("==> 7"), "{text}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn sha1_matches_known_values() {

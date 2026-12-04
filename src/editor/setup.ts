@@ -178,8 +178,11 @@ function lintSource(path: () => string) {
       });
     }
     const source = lang.id === "java" ? "javac" : lang.name;
+    // The same mistake from the language server and the compiler is shown once.
+    const told = new Set(serverDiagnosticsFor(path()).filter((d) => d.severity === 1).map((d) => d.range.start.line + 1));
     for (const d of get().problems) {
       if (!samePath(d.path, path())) continue;
+      if (d.severity === "error" && told.has(d.line)) continue;
       if (d.line < 1 || d.line > doc.lines) continue;
       const line = doc.line(d.line);
       if (!d.column) {

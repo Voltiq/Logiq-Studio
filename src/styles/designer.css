@@ -147,3 +147,18 @@
 .gd.is-fx .gw-progress { border-radius: 3px; border-color: #c2c2c2; background: linear-gradient(#e4e4e4, #f2f2f2); }
 .gd.is-fx .gw-progress-fill { border-radius: 2px; background: linear-gradient(#4fa8e9, #0096c9); }
 .gd.is-fx .gw-progress-text { display: none; }
+
+/* Beside the code there is little width: the palette shows icons only, and in a narrow view the inspector goes below. */
+.gd { container-type: inline-size; }
+@container (max-width: 860px) {
+  .gd-palette { width: 46px; }
+  .gd-palette-head, .gd-palette-item span { display: none; }
+  .gd-palette-item { justify-content: center; padding: 7px 0; }
+  .gd-canvas { padding: 20px; }
+}
+@container (max-width: 640px) {
+  .gd-title { display: none; }
+  .gd-body { display: grid; grid-template: minmax(0, 1fr) minmax(0, 42%) / 46px minmax(0, 1fr); }
+  .gd-palette { grid-row: 1 / -1; }
+  .gd-inspector { width: auto; border-top: 1px solid var(--line); border-left: 0; }
+}

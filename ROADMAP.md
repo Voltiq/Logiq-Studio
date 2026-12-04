@@ -229,8 +229,8 @@ UML class diagram draws itself from your Java code while you type, like in the R
 - [x] **Install a JDK** help when none is found (Temurin download, `winget` command, search again without restart)
 
 ### Still open, moved on
-- [ ] Maven and Gradle projects (no Maven or Gradle on this machine to test with) → v0.6
-- [ ] GUI designer for Swing / JavaFX forms → its own milestone, v0.8
+- [x] Maven and Gradle projects (done in v0.6)
+- [x] GUI designer for Swing / JavaFX forms (done in v0.8 and 1.10 to 1.12)
 
 ### Known limits of v0.4
 - Watches follow variables, fields and indexes; method calls and arithmetic in watches aren't evaluated yet
@@ -580,3 +580,20 @@ UML class diagram draws itself from your Java code while you type, like in the R
       **Run** in the designer starts it; the **JavaFX window** project template has a greeting form that answers
 - [x] FXML, style sheets, images and properties beside the sources are copied next to the classes when compiling,
       so `getResource` finds them (Swing's icons too)
+
+## 1.12.1 — Tested in the installed app (2026-12-04)
+
+The installed program, driven with real mouse and key input: editing, running with input, the terminal, the Java
+language server, the debugger (JavaFX too), Git, diagrams, the object bench, splits, restoring after a restart.
+
+### Fixed
+- [x] Unsaved text kept on closing was lost when the next start came from a file or folder (a double-click, "Open with")
+- [x] The GUI designer: components couldn't be moved, resized or drawn with the mouse, and a double-click did nothing
+      (the pointer was captured by an element that didn't listen); a handler's line is reached when its editor opens
+- [x] JShell and JUnit in projects with a `lib` folder (`lib/*` is no path for them); JShell knows classes without a package
+- [x] The Java language server hears of libraries and files that come, change or go (JavaFX stayed unknown to it)
+- [x] One mistake was shown twice, Stop was reported as an error, compiled classes showed up in Git
+- [x] The designer beside the code: icons only in the palette, the settings below the window
+
+### Not tested yet
+- JUnit itself (its download), Kotlin, Gradle, and the language servers for Python, PHP and Kotlin

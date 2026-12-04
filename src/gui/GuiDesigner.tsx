@@ -325,7 +325,8 @@ export function GuiDesigner({ path }: { path: string }) {
     const p = point(e);
     const target = (e.target as HTMLElement).closest<HTMLElement>("[data-name],[data-handle]");
     try {
-      canvas.current?.setPointerCapture(e.pointerId);
+      // On the element that listens for the moves and the release: captured higher up, they would never reach it.
+      content.current?.setPointerCapture(e.pointerId);
     } catch {
       // Not every pointer can be captured.
     }
@@ -668,6 +669,7 @@ export function GuiDesigner({ path }: { path: string }) {
                 key={c.type}
                 type="button"
                 className={cx("gd-palette-item", tool === c.type && "is-selected")}
+                aria-label={fx ? FX_NAMES[c.type] : t(LABELS[c.type])}
                 draggable
                 onDragStart={(e) => {
                   e.dataTransfer.setData(DRAG_TYPE, c.type);
@@ -723,7 +725,8 @@ export function GuiDesigner({ path }: { path: string }) {
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
               onDoubleClick={(e) => {
-                const name = (e.target as HTMLElement).closest<HTMLElement>("[data-name]")?.dataset.name;
+                // The captured pointer makes the window the target: look at what is under it.
+                const name = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-name]")?.dataset.name;
                 const c = name && form.components.find((x) => x.name === name);
                 if (c) openDefaultEvent(c);
               }}

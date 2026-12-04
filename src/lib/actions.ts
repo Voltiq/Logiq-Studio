@@ -419,14 +419,21 @@ export async function openFile(path: string, at?: { line: number; col?: number; 
     if (lang === "sql") void import("../languages/sql").then((m) => m.loadSchema(path));
   }
   void revealInTree(path);
-  if (at) goTo(at.line, at.col ?? 1, at.length ?? 0);
+  if (at) goTo(at.line, at.col ?? 1, at.length ?? 0, path);
 }
 
-/** Moves the cursor of the focused editor to a line and column and scrolls there. */
-export function goTo(line: number, col = 1, length = 0) {
-  const view = activeView();
-  if (!view) return;
+/**
+ * Moves the cursor of the focused editor to a line and column and scrolls there. With `path` it waits until that
+ * file is the one shown: an editor that was just opened (or moved to the side) isn't drawn yet.
+ */
+export function goTo(line: number, col = 1, length = 0, path?: string, tries = 60) {
+  if (!path && !activeView()) return;
   requestAnimationFrame(() => {
+    const view = activeView();
+    if (!view || (path && !samePath(shownPath() ?? "", path))) {
+      if (path && tries > 0) goTo(line, col, length, path, tries - 1);
+      return;
+    }
     const doc = view.state.doc;
     const l = doc.line(Math.max(1, Math.min(doc.lines, line)));
     const from = Math.min(l.to, l.from + Math.max(0, col - 1));
@@ -1229,9 +1236,14 @@ export async function runFxWindow(fxmlPath: string) {
   await runJava(launcher);
 }
 
+/** The run being stopped: Windows reports a stopped program as "exit code 1". */
+let stopping: number | null = null;
+
 export async function stopRun() {
   if (debugHooks?.active()) return debugHooks.stop();
-  if (get().run.status !== "running") return;
+  const run = get().run;
+  if (run.status !== "running") return;
+  stopping = run.runId;
   await api.runStop().catch(() => {});
 }
 
@@ -1371,6 +1383,7 @@ async function applyFsChanges() {
   fsPending.clear();
   // A Java file saved, added, removed or renamed (or a folder with some): its problems are checked again.
   if (paths.some((p) => extname(p) === "java" || !extname(p))) scheduleJavaCheck(400);
+  if (paths.some((p) => extname(p) === "java" || extname(p) === "jar")) void import("../lsp/clients").then((m) => m.tellJavaServer(paths));
   const { tree, root } = get();
   if (!root) return;
   const dirs = new Set<string>();
@@ -1445,7 +1458,7 @@ export async function init() {
     if (run.status !== "running" || run.runId !== e.runId) return;
     const secs = (e.durationMs / 1000).toFixed(2);
     if (e.code === 0) appendOutput("success", "\n" + t("Program finished in {0} s.", secs) + "\n");
-    else if (e.code === null) appendOutput("system", "\n" + t("Program stopped after {0} s.", secs) + "\n");
+    else if (e.code === null || e.runId === stopping) appendOutput("system", "\n" + t("Program stopped after {0} s.", secs) + "\n");
     else appendOutput("error", "\n" + t("Program ended with exit code {0} after {1} s.", e.code, secs) + "\n");
     set({ run: { status: "idle" } });
     const hook = runEndHooks.get(e.runId);
@@ -1472,8 +1485,19 @@ export async function init() {
     .catch(() => {});
   window.addEventListener("beforeunload", saveSession);
   const launch = await api.launchPaths().catch(() => [] as string[]);
+  // Started with a file or folder: the last session comes back first when it keeps unsaved text (it would be lost
+  // otherwise; opening another folder then asks about it as usual) or is about the same folder.
+  if (!launch.length || sessionConcerns(launch)) await restoreSession();
   if (launch.length) await openPaths(launch);
-  else await restoreSession();
+}
+
+function sessionConcerns(paths: string[]): boolean {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as Session | null;
+    return !!s?.root && (Object.keys(s.buffers ?? {}).length > 0 || paths.some((p) => samePath(p, s.root) || isInside(p, s.root)));
+  } catch {
+    return false;
+  }
 }
 
 async function openPaths(paths: string[]) {

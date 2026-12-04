@@ -30,6 +30,7 @@ import { t } from "../lib/i18n";
 import { languageFor, type LanguageId } from "../editor/languages";
 import { getDoc } from "../editor/docs";
 import { javaIndex } from "../uml/javaIndex";
+import { join } from "../lib/paths";
 import { AppWorkspace } from "./workspace";
 import { pathToUri, uriToPath } from "./uri";
 import type { MenuItem } from "../components/ui/Menu";
@@ -100,6 +101,28 @@ export function lspExtension(path: string): Extension {
   const client = id && clients[id];
   if (!client) return [];
   return client.plugin(pathToUri(path), LANGUAGE_ID[lang]);
+}
+
+/** The jars in a folder and the folders in it. */
+async function jarsIn(dir: string, depth = 0): Promise<string[]> {
+  const entries = await api.listDir(dir).catch(() => []);
+  const deeper = depth < 3 ? await Promise.all(entries.filter((e) => e.isDir).map((e) => jarsIn(e.path, depth + 1))) : [];
+  return [...entries.filter((e) => !e.isDir && /\.jar$/i.test(e.name)).map((e) => e.path), ...deeper.flat()];
+}
+
+async function tellLibraries(client: LSPClient) {
+  const root = get().root;
+  const jars = root ? await jarsIn(join(root, "lib")) : [];
+  if (jars.length) client.notification("workspace/didChangeWatchedFiles", { changes: jars.map((p) => ({ uri: pathToUri(p), type: 1 })) });
+}
+
+/** Files changed on disk: the Java server is told of sources and libraries that came, changed or went. */
+export async function tellJavaServer(paths: string[]) {
+  const client = clients.java;
+  const mine = paths.filter((p) => /\.(java|jar)$/i.test(p));
+  if (!client || !mine.length || useLsp.getState().java !== "ready") return;
+  const changes = await Promise.all(mine.map(async (p) => ({ uri: pathToUri(p), type: (await api.exists(p).catch(() => true)) ? 1 : 3 })));
+  client.notification("workspace/didChangeWatchedFiles", { changes });
 }
 
 /** The server's problems for a file, for the editor's lint markers. */
@@ -273,8 +296,12 @@ function newClient(rootUri: string | undefined, initializationOptions?: unknown,
         set((s) => ({ problemsVersion: s.problemsVersion + 1 }));
         return true;
       },
-      // Progress and status notes from JDT LS.
-      "language/status": () => true,
+      // Progress and status notes from JDT LS. Once its projects are there, it hears of the libraries in lib:
+      // it keeps a project's class path across restarts and doesn't look for new ones itself.
+      "language/status": (c, params: { type?: string }) => {
+        if (params.type === "ServiceReady") void tellLibraries(c);
+        return true;
+      },
       "language/progressReport": () => true,
       "$/progress": () => true,
     },

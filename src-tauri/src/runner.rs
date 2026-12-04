@@ -257,6 +257,27 @@ pub(crate) fn class_path(root: &Path, out: &Path) -> String {
     parts.join(sep)
 }
 
+/// The same with `lib/*` written out as its jars, and without what isn't there: JShell and JUnit take real paths
+/// only (`java` and `javac` understand the star).
+pub(crate) fn class_path_files(root: &Path, out: &Path) -> String {
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let mut parts: Vec<String> = Vec::new();
+    for entry in class_path(root, out).split(sep) {
+        let Some(dir) = entry.strip_suffix('*') else {
+            if Path::new(entry).exists() {
+                parts.push(entry.to_string());
+            }
+            continue;
+        };
+        let mut jars: Vec<String> = std::fs::read_dir(dir)
+            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("jar")).unwrap_or(false)).map(|p| p.to_string_lossy().to_string()).collect())
+            .unwrap_or_default();
+        jars.sort();
+        parts.extend(jars);
+    }
+    parts.join(sep)
+}
+
 // ----- Compiling ---------------------------------------------------------------
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -345,7 +366,7 @@ pub fn parse_javac(output: &str) -> Vec<Diagnostic> {
     out
 }
 
-fn java_sources(root: &Path) -> Vec<PathBuf> {
+pub(crate) fn java_sources(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     crate::fs::walk(root, 20_000, &mut |p| {
         if p.extension().map(|e| e.eq_ignore_ascii_case("java")).unwrap_or(false) {
@@ -385,6 +406,11 @@ pub async fn java_compile(root: String, jdk_home: Option<String>) -> Result<Comp
         }
         clear_classes(&out_dir);
         std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+        // Compiled classes don't belong in Git: the folder ignores itself.
+        let ignore = out_dir.join(".gitignore");
+        if !ignore.exists() {
+            let _ = std::fs::write(&ignore, "*\n");
+        }
         // An argument file keeps long projects under the command line limit.
         let argfile = std::env::temp_dir().join(format!("logiq-javac-{}.txt", std::process::id()));
         let list: String = files
@@ -764,6 +790,26 @@ mod tests {
         assert!(javafx_options(&dir, &None).starts_with("--module-path "));
         // Not on the class path as well: lib/* doesn't reach into lib/javafx.
         assert!(!class_path(&dir, &dir.join("out")).contains("javafx"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn class_path_lists_real_files_for_jshell_and_junit() {
+        let dir = std::env::temp_dir().join(format!("logiq cp files {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib").join("javafx")).unwrap();
+        let out = dir.join("out");
+        // Nothing compiled, no jars: nothing that isn't there.
+        assert_eq!(class_path_files(&dir, &out), "");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(dir.join("lib").join("b.jar"), b"PK").unwrap();
+        std::fs::write(dir.join("lib").join("a.jar"), b"PK").unwrap();
+        std::fs::write(dir.join("lib").join("notes.txt"), b"").unwrap();
+        let cp = class_path_files(&dir, &out);
+        let parts: Vec<&str> = cp.split(if cfg!(windows) { ";" } else { ":" }).collect();
+        assert_eq!(parts.len(), 3);
+        assert!(parts[0].ends_with("out") && parts[1].ends_with("a.jar") && parts[2].ends_with("b.jar"));
+        assert!(!cp.contains('*'));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
