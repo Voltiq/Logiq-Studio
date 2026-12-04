@@ -2,6 +2,14 @@
 
 What changed in each version of Logiq Studio. The release workflow publishes a version's section as its release notes, and installed copies show it when they offer the update.
 
+## 1.12.2
+
+- **Tests can be stopped**: a test that never ends has a **Stop** button now, and closing Logiq Studio ends it too.
+- **Clicking a test** goes to the line that failed; nested and parameterised tests open at their method.
+- **JShell**: stopping it, or closing Logiq Studio, also ends an endless loop in it, and clicking Start twice no longer breaks it.
+- When JUnit can't run the tests, the Output panel says why.
+- The update window shows these notes formatted.
+
 ## 1.12.1
 
 Fixes found by testing the installed app:
