@@ -607,3 +607,109 @@ JUnit downloaded by the app and run in a project with its own library: parameter
 - [x] JUnit 4's report is read as well (not tried with a JUnit 4 project yet); a run that fails says why in Output
 - [x] Stopping JShell, or closing the app, ends an endless loop in it; two clicks on Start no longer start two
 - [x] The update window formats the release notes instead of showing `**` and backticks
+
+---
+
+## 1.13 — Clean exits and smaller fixes (planned)
+
+Found while testing 1.12, or seen in the code since. Small, so they come first.
+
+### Processes
+- [ ] Every program Logiq Studio starts (runs, tests, JShell, the debugger, the object bench, build tools) joins a
+      Windows job object, so closing the app, even after a crash, ends them all, and **Stop** ends a whole process
+      tree (a `cmd` wrapper, Python's launcher). The updater's installer stays outside it
+- [ ] Closing the app stops the object bench too (`requestCloseWindow` stops runs, tests and JShell, not the bench):
+      check first whether a bench method in an endless loop keeps its helper running, as JShell's did
+- [ ] An update restarts the app without passing through closing: stop what runs and save the session first
+- [ ] Stopping JShell waits for `taskkill` on the window's thread; do it in the background
+
+### Saving and files
+- [ ] Saving tries again for a moment when another program holds the file (OneDrive, a virus scanner) before it
+      writes directly, and says so if it still can't
+- [ ] An update that skips versions shows only the newest version's notes: show everything since the
+      installed version, newest first
+
+### Tests panel
+- [ ] Test names as `@DisplayName` gives them, and what a test printed, both from the report's `system-out`
+- [ ] JUnit 4 tried for real (its report is read since 1.12.2, but no JUnit 4 project was run)
+
+### Code health
+- [ ] Clippy's warnings fixed, and CI runs `cargo clippy -- -D warnings`
+- [ ] Tests that need a JDK say they were skipped instead of passing quietly (13 tests return early); CI installs
+      a JDK so they always run
+
+---
+
+## 1.14 — The installed app tested on every change (planned)
+
+1.12.1 showed that the browser stand-in hides real bugs (moving components in the designer never worked). The
+manual tests with real input should run by themselves.
+
+- [ ] The driver from the manual tests (real mouse and keys over WebView2's debug port, screenshots) moves into the
+      repository as `e2e/`, with a set of journeys: starting with a file, keeping unsaved text, editing with
+      completion and snippets, running with keyboard input, the debugger, the GUI designer (draw, move, resize,
+      double-click), JUnit, JShell, a Git commit, the UML diagram following the code, the update window
+- [ ] The journeys run in CI on `windows-latest` after the release build, under their own app identifier and
+      profile (never the user's copy: the single-instance check would hand them to it); screenshots are kept when
+      one fails
+- [ ] CI installs what was never tried: JDK 17 and 21, Maven, Gradle, Kotlin, Python with its language server,
+      PHP with its language server, clang; each gets a short journey
+- [ ] An upgrade test before each release: install the previous version, let it update itself, check that the
+      session, unsaved text and settings come through
+- [ ] Screenshots of the main views in light and dark and in all four languages, compared with the last release
+      (catches text that no longer fits)
+- [ ] Coverage reports for the interface and Rust tests, to find what isn't tested (`actions.ts` and
+      `UmlView.tsx` are the largest files)
+
+---
+
+## 1.15 — Debugger and object bench for teaching (planned)
+
+- [ ] Breakpoints with a condition, a hit count, or a message to print instead of stopping
+- [ ] Watches that calculate: arithmetic, comparisons and method calls (`list.size() > 3`)
+- [ ] Stop when an exception is thrown, caught or not, with the line that threw it
+- [ ] Changing a variable's value while paused
+- [ ] The object bench takes expressions as arguments (`new Point(1, 2)`, `a.getX() + 1`), calls static methods,
+      and gives keyboard input to methods that read it
+- [ ] An **object diagram**: the objects on the bench, or those of a paused program, drawn as boxes with their
+      fields and arrows for references, updated with each step
+
+---
+
+## 1.16 — Diagrams (planned)
+
+- [ ] Bend points move with their boxes instead of staying where they were
+- [ ] Java code from a Nassi–Shneiderman diagram (the other direction exists): draw the algorithm, get the method
+- [ ] Class diagrams read from PlantUML, not only written to it
+- [ ] Diagrams exported as SVG and PDF besides PNG, and printed on several pages when large
+
+---
+
+## 1.17 — Programs for other people (planned)
+
+- [ ] A runnable JAR that includes JavaFX (today's JAR export leaves it out), checked by running it
+- [ ] Programs that run without Java installed: `jlink` and `jpackage` make a folder or an installer with its own
+      runtime
+- [ ] CMake and make projects build and run from **Run**, with their errors in Problems
+- [ ] The installer code-signed, so SmartScreen no longer warns (needs a certificate; Azure Trusted Signing is the
+      cheaper route)
+
+---
+
+## 1.18 — In the classroom (planned)
+
+- [ ] Exercises: a project with tasks and tests a teacher wrote (the tests can be hidden); students see which pass
+      and hand in a ZIP of their work
+- [ ] A portable version that runs from a USB stick, its settings beside it
+- [ ] Settings a school can fix for all computers: no update check, the JDK to use, no downloads
+- [ ] Presentation mode: everything larger for a projector, and the keys pressed shown on screen
+
+---
+
+## Later — ideas to weigh
+
+- Debugging Python (debugpy) and C/C++ (gdb or lldb) like Java, through the Debug Adapter Protocol
+- macOS and Linux versions (Tauri builds them; the native parts use Windows paths and `taskkill` in places)
+- Help that explains a compiler error or a failed test in plain words, using an AI model: off by default, with the
+  school's or the user's own key, and clear about what leaves the computer
+- Two people editing one project together (pair programming over the network)
