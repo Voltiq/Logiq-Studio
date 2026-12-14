@@ -19,6 +19,7 @@ fn err(e: impl std::fmt::Display) -> String {
 struct Shell {
     child: Child,
     stdin: ChildStdin,
+    group: Option<crate::job::Group>,
 }
 
 #[derive(Default)]
@@ -130,10 +131,11 @@ fn start_jshell(app: AppHandle, root: String, jdk_home: Option<String>) -> Resul
             e.to_string()
         }
     })?;
+    let group = crate::job::Group::adopt(&child);
     pump(app.clone(), shell, child.stdout.take().ok_or("no output")?);
     pump(app.clone(), shell, child.stderr.take().ok_or("no error output")?);
     let stdin = child.stdin.take().ok_or("no input")?;
-    *state.0.lock().map_err(err)? = Some(Shell { child, stdin });
+    *state.0.lock().map_err(err)? = Some(Shell { child, stdin, group });
     Ok(())
 }
 
@@ -150,10 +152,8 @@ pub fn jshell_stop(state: State<JShell>) {
     if let Ok(mut slot) = state.0.lock() {
         if let Some(mut s) = slot.take() {
             let _ = s.stdin.write_all(b"/exit\n");
-            // The code runs in a second process, which an endless loop would keep alive.
-            #[cfg(windows)]
-            let _ = no_window(Command::new("taskkill").args(["/T", "/F", "/PID", &s.child.id().to_string()])).output();
-            let _ = s.child.kill();
+            // The code runs in a second process, which an endless loop would keep alive: the group ends both.
+            crate::job::kill(&mut s.child, s.group.as_ref());
         }
     }
 }
@@ -404,12 +404,12 @@ pub struct TestRun {
 
 /// The test run in progress, so that a test that never ends can be stopped.
 #[derive(Default)]
-pub struct Tests(Mutex<Option<Child>>);
+pub struct Tests(Mutex<Option<(Child, Option<crate::job::Group>)>>);
 
 #[tauri::command]
 pub fn junit_stop(state: State<Tests>) {
-    if let Some(child) = state.0.lock().ok().as_mut().and_then(|c| c.as_mut()) {
-        let _ = child.kill();
+    if let Some((child, group)) = state.0.lock().ok().as_mut().and_then(|c| c.as_mut()) {
+        crate::job::kill(child, group.as_ref());
     }
 }
 
@@ -437,7 +437,9 @@ pub async fn junit_run(app: AppHandle, root: String, jdk_home: Option<String>, l
             .arg("execute")
             .arg("--class-path")
             .arg(crate::runner::class_path_files(&root, &root.join("out")))
-            .args(["--disable-banner", "--details=tree", "--details-theme=ascii", "--reports-dir"])
+            .args(["--disable-banner", "--details=tree", "--details-theme=ascii"])
+            // What each test prints goes into the report, next to the test.
+            .args(["--config=junit.platform.output.capture.stdout=true", "--config=junit.platform.output.capture.stderr=true", "--reports-dir"])
             .arg(&reports);
         match select.as_deref() {
             Some(s) if s.contains('#') => {
@@ -454,12 +456,22 @@ pub async fn junit_run(app: AppHandle, root: String, jdk_home: Option<String>, l
         let mut child = no_window(&mut cmd).spawn().map_err(err)?;
         let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
         let tests = app.state::<Tests>();
-        *tests.0.lock().map_err(err)? = Some(child);
+        let group = crate::job::Group::adopt(&child);
+        *tests.0.lock().map_err(err)? = Some((child, group));
         let errors = std::thread::spawn(move || read_all(stderr));
         let mut output = read_all(stdout);
         output.extend(errors.join().unwrap_or_default());
         let child = tests.0.lock().map_err(err)?.take();
-        let ok = child.and_then(|mut c| c.wait().ok()).map(|s| s.success()).unwrap_or(false);
+        let ok = child
+            .and_then(|(mut c, group)| {
+                let status = c.wait().ok();
+                if let Some(g) = group {
+                    g.release();
+                }
+                status
+            })
+            .map(|s| s.success())
+            .unwrap_or(false);
         let mut files: Vec<PathBuf> = std::fs::read_dir(&reports)
             .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e == "xml").unwrap_or(false)).collect())
             .unwrap_or_default();
@@ -481,7 +493,7 @@ mod tests {
     /// A class without a package, in a folder with a space and a library folder: JShell can use it.
     #[test]
     fn jshell_knows_classes_without_a_package() {
-        let Some(jdk) = crate::runner::detect_jdks().into_iter().next() else { return };
+        let Some(jdk) = crate::testing::need(crate::runner::detect_jdks().into_iter().next(), "jdk") else { return };
         let home = Some(jdk.home);
         let base = std::env::temp_dir().join(format!("logiq jshell test {}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
@@ -509,7 +521,7 @@ mod tests {
     /// Builds a runnable JAR and Javadoc with the installed JDK.
     #[test]
     fn jar_and_javadoc() {
-        let Some(jdk) = crate::runner::detect_jdks().into_iter().next() else { return };
+        let Some(jdk) = crate::testing::need(crate::runner::detect_jdks().into_iter().next(), "jdk") else { return };
         let dir = std::env::temp_dir().join(format!("logiq-tools-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("out")).unwrap();
         std::fs::write(dir.join("Hello.java"), "/** Says hello. */\npublic class Hello {\n    /** Starts. @param args unused */\n    public static void main(String[] args) { System.out.println(\"hi\"); }\n}\n").unwrap();

@@ -90,10 +90,15 @@ export function TestsPanel() {
                       ) : (
                         <CircleX size={14} className="test-icon is-failed" aria-label={t("failed")} />
                       )}
-                      <span>{c.name}</span>
+                      <span title={c.display ? c.name : undefined}>{c.display ?? c.name}</span>
                       <span className="test-time">{c.time.toFixed(3)} s</span>
                     </button>
                     {c.message && c.status !== "passed" && <p className="test-message">{c.message}</p>}
+                    {c.output && (
+                      <pre className="test-output" aria-label={t("What the test printed")}>
+                        {c.output}
+                      </pre>
+                    )}
                   </div>
                 ))}
             </div>

@@ -167,8 +167,37 @@ fn cp1252(b: u8) -> char {
     }
 }
 
+/// Another program has the file open (OneDrive while it syncs, a virus scanner): Windows' sharing and lock
+/// violations, and the access denial a file being replaced gives.
+fn busy(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33))
+}
+
+/// Tries again for about two seconds while the file is busy.
+fn patiently<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut wait = 50;
+    loop {
+        match f() {
+            Err(e) if busy(&e) && wait <= 800 => {
+                std::thread::sleep(std::time::Duration::from_millis(wait));
+                wait *= 2;
+            }
+            r => return r,
+        }
+    }
+}
+
+fn save_error(e: std::io::Error) -> String {
+    if busy(&e) {
+        "Another program is using the file (OneDrive or a virus scanner, perhaps). Save again in a moment.".into()
+    } else {
+        e.to_string()
+    }
+}
+
 /// Writes next to the file first and then swaps it in, so a failed save never
 /// leaves half a file behind. Returns the new modification time.
+/// When another program holds the file, it tries again for a moment.
 #[tauri::command]
 pub fn fs_write_text(path: String, text: String, eol: Option<String>) -> Result<u64, String> {
     let text = if eol.as_deref() == Some("crlf") { text.replace('\n', "\r\n") } else { text };
@@ -180,15 +209,16 @@ pub fn fs_write_text(path: String, text: String, eol: Option<String>) -> Result<
         ".{}.logiq-save",
         target.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
     ));
-    {
-        let mut f = fs::File::create(&tmp).map_err(err)?;
-        f.write_all(text.as_bytes()).map_err(err)?;
-        f.sync_all().map_err(err)?;
-    }
-    if let Err(e) = fs::rename(&tmp, &target) {
-        // Some synced folders hold the target open; fall back to a direct write.
+    patiently(|| {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()
+    })
+    .map_err(save_error)?;
+    if let Err(e) = patiently(|| fs::rename(&tmp, &target)) {
+        // Some synced folders keep holding the target; fall back to a direct write.
         let _ = fs::remove_file(&tmp);
-        fs::write(&target, text.as_bytes()).map_err(|_| err(e))?;
+        patiently(|| fs::write(&target, text.as_bytes())).map_err(|_| save_error(e))?;
     }
     Ok(fs::metadata(&target).map(|m| modified_ms(&m)).unwrap_or(0))
 }
@@ -341,6 +371,35 @@ pub async fn fs_read_sources(root: String, extension: String) -> Result<Vec<Sour
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A file another program holds for a moment is saved once it lets go; one held on gives a clear message.
+    #[cfg(windows)]
+    #[test]
+    fn saving_waits_for_a_file_another_program_holds() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("logiq-busy-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Held.java");
+        fs::write(&file, "old").unwrap();
+        let path = file.to_string_lossy().to_string();
+        let hold = || fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+
+        let held = hold();
+        let letting_go = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            drop(held);
+        });
+        fs_write_text(path.clone(), "new".into(), None).unwrap();
+        letting_go.join().unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+
+        let held = hold();
+        let e = fs_write_text(path, "newer".into(), None).unwrap_err();
+        assert!(e.contains("Another program is using the file"), "{e}");
+        drop(held);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        let _ = fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn natural_order() {

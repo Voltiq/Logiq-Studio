@@ -1080,6 +1080,8 @@ export const fr: Record<string, string> = {
   "The tag wasn't deleted": "L'étiquette n'a pas été supprimée",
   "The tags weren't pushed": "Les étiquettes n'ont pas été poussées",
   "The test wasn't created": "Le test n'a pas été créé",
+  "Another program is using the file (OneDrive or a virus scanner, perhaps). Save again in a moment.": "Un autre programme utilise le fichier (OneDrive ou un antivirus, peut-être). Enregistrez de nouveau dans un instant.",
+  "What the test printed": "Ce que le test a affiché",
   "Tests stopped": "Tests arrêtés",
   "The Output panel says why.": "Le panneau Sortie en donne la raison.",
   "The tests didn't run": "Les tests n'ont pas été exécutés",

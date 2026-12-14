@@ -12,6 +12,7 @@ mod debug;
 mod envpath;
 mod fs;
 mod git;
+mod job;
 mod log;
 mod lsp;
 mod preview;
@@ -20,6 +21,8 @@ mod search;
 mod sql;
 mod stylelint;
 mod terminal;
+#[cfg(test)]
+mod testing;
 mod toolchain;
 mod tools;
 mod watch;

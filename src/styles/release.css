@@ -6,6 +6,8 @@
 .update-notes p { margin: 0 0 8px; }
 .update-notes p:last-child { margin-bottom: 0; }
 .update-notes .is-item { display: list-item; margin-left: 16px; list-style: disc; }
+.update-notes .is-heading { margin-top: 12px; color: var(--text); font-weight: var(--font-weight-semibold); }
+.update-notes .is-heading:first-child { margin-top: 0; }
 .update-notes strong { color: var(--text); font-weight: var(--font-weight-semibold); }
 .settings-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 

@@ -610,33 +610,39 @@ JUnit downloaded by the app and run in a project with its own library: parameter
 
 ---
 
-## 1.13 — Clean exits and smaller fixes (planned)
+## 1.13 — Clean exits and smaller fixes (2026-12-14)
 
-Found while testing 1.12, or seen in the code since. Small, so they come first.
+Found while testing 1.12, or seen in the code since. Checked in the installed app with real input, under a test
+identifier of its own.
 
 ### Processes
-- [ ] Every program Logiq Studio starts (runs, tests, JShell, the debugger, the object bench, build tools) joins a
-      Windows job object, so closing the app, even after a crash, ends them all, and **Stop** ends a whole process
-      tree (a `cmd` wrapper, Python's launcher). The updater's installer stays outside it
-- [ ] Closing the app stops the object bench too (`requestCloseWindow` stops runs, tests and JShell, not the bench):
-      check first whether a bench method in an endless loop keeps its helper running, as JShell's did
-- [ ] An update restarts the app without passing through closing: stop what runs and save the session first
-- [ ] Stopping JShell waits for `taskkill` on the window's thread; do it in the background
+- [x] Every program Logiq Studio starts for the user (runs, tests, JShell, the debugger, the object bench, PHP's web
+      server) goes into a Windows job object of its own: **Stop** ends the whole tree (a program's own helper
+      processes too), and closing the app, even after a crash, ends what still runs. A program that ends by itself
+      releases what it left behind (a browser it opened). Language servers, Git and the terminal stay outside: they
+      end by themselves, and a language server killed while saving its index would spoil it
+- [x] The object bench: a method in an endless loop kept its helper running after closing (as did PHP's web server);
+      the job ends both
+- [x] An update closes the app without the usual closing: the session (with hot exit, the unsaved text) is saved
+      first, and the job ends what runs
+- [x] Stopping JShell no longer waits for `taskkill`: the job ends JShell and the process its code runs in
 
 ### Saving and files
-- [ ] Saving tries again for a moment when another program holds the file (OneDrive, a virus scanner) before it
-      writes directly, and says so if it still can't
-- [ ] An update that skips versions shows only the newest version's notes: show everything since the
-      installed version, newest first
+- [x] Saving tries again for about two seconds while another program holds the file (OneDrive, a virus scanner),
+      then says so in plain words instead of an error number
+- [x] An update that skips versions shows what changed in each, newest first, from the new version's changelog
+      (the release's own notes when the changelog can't be read)
 
 ### Tests panel
-- [ ] Test names as `@DisplayName` gives them, and what a test printed, both from the report's `system-out`
-- [ ] JUnit 4 tried for real (its report is read since 1.12.2, but no JUnit 4 project was run)
+- [x] Test names as `@DisplayName` gives them (the method's name on hover), and what each test printed, under it
+- [x] JUnit 4 tried for real: with `junit-4.13.2.jar` and `hamcrest-core-1.3.jar` in `lib`, its tests run beside
+      JUnit 5's (JUnit's Vintage engine is in the console launcher), with failures and output
 
 ### Code health
-- [ ] Clippy's warnings fixed, and CI runs `cargo clippy -- -D warnings`
-- [ ] Tests that need a JDK say they were skipped instead of passing quietly (13 tests return early); CI installs
-      a JDK so they always run
+- [x] Clippy's warnings fixed; CI runs `cargo clippy --all-targets -- -D warnings`
+- [x] The 8 tests that need a JDK, PHP or a C compiler say when they were skipped; CI installs JDK 21 and sets
+      `LOGIQ_NEED_TOOLS=jdk`, so a missing JDK fails instead of passing quietly
+- [x] Error messages from the native side are shown translated where a translation exists
 
 ---
 

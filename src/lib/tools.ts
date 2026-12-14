@@ -77,6 +77,10 @@ export interface TestCase {
   status: "passed" | "failed" | "error" | "skipped";
   message?: string;
   detail?: string;
+  /** The name `@DisplayName` gives the test, when it has one. */
+  display?: string;
+  /** What the test printed. */
+  output?: string;
 }
 
 interface TestState {
@@ -99,13 +103,26 @@ export function parseReport(xml: string): TestCase[] {
     const error = tc.querySelector("error");
     const skipped = tc.querySelector("skipped");
     const problem = failure ?? error;
+    // The report's system-out holds the test's display name first, then what it printed (with capturing on).
+    let display: string | undefined;
+    const printed: string[] = [];
+    for (const el of tc.querySelectorAll(":scope > system-out, :scope > system-err")) {
+      const text = el.textContent ?? "";
+      const name = /^\s*unique-id: .*\n\s*display-name: (.*)\s*$/.exec(text);
+      if (name) display = name[1].trim();
+      else if (text.trim()) printed.push(text.replace(/^\n/, "").trimEnd());
+    }
+    const name = (tc.getAttribute("name") ?? "").replace(/\(\)$/, "");
     return {
       cls: tc.getAttribute("classname") ?? "",
-      name: (tc.getAttribute("name") ?? "").replace(/\(\)$/, ""),
+      name,
       time: Number(tc.getAttribute("time") ?? 0),
       status: failure ? "failed" : error ? "error" : skipped ? "skipped" : "passed",
       message: problem?.getAttribute("message") ?? skipped?.getAttribute("message") ?? undefined,
       detail: problem?.textContent?.trim() || undefined,
+      // A display name of its own; not the method again, nor the "[1] 5" of a repeated test.
+      display: display && display !== name && display !== `${name}()` && !display.startsWith("[") ? display : undefined,
+      output: printed.join("\n") || undefined,
     };
   });
 }

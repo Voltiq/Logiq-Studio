@@ -15,6 +15,8 @@ const MARK: &str = "\u{1}LOGIQ ";
 struct Session {
     child: Child,
     stdin: ChildStdin,
+    /// The helper and the program it debugs.
+    group: Option<crate::job::Group>,
 }
 
 #[derive(Default)]
@@ -51,13 +53,14 @@ fn stop(d: &Debugger) {
             let _ = s.stdin.write_all(b"stop\n");
             let _ = s.stdin.flush();
             std::thread::sleep(std::time::Duration::from_millis(100));
-            let _ = s.child.kill();
+            crate::job::kill(&mut s.child, s.group.as_ref());
         }
     }
 }
 
 /// Starts the helper and launches `main_class` under it. Events arrive as "debug-event".
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // what the page sends, one argument each
 pub async fn debug_start(
     app: AppHandle,
     root: String,
@@ -83,6 +86,7 @@ pub async fn debug_start(
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = no_window(&mut cmd).spawn().map_err(|e| format!("Java couldn't be started: {e}"))?;
+        let group = crate::job::Group::adopt(&child);
         let stdout = child.stdout.take().ok_or("no output")?;
         let stderr = child.stderr.take().ok_or("no error output")?;
         let mut stdin = child.stdin.take().ok_or("no input")?;
@@ -117,7 +121,7 @@ pub async fn debug_start(
         fields.extend(args);
         stdin.write_all(encode(&fields).as_bytes()).map_err(err)?;
         stdin.flush().map_err(err)?;
-        *state.0.lock().map_err(err)? = Some(Session { child, stdin });
+        *state.0.lock().map_err(err)? = Some(Session { child, stdin, group });
         Ok(())
     })
     .await
@@ -181,7 +185,7 @@ mod tests {
     /// Debugs and traces a real program when a JDK is installed.
     #[test]
     fn helper_debugs_and_traces() {
-        let Some(jdk) = crate::runner::detect_jdks().into_iter().next() else { return };
+        let Some(jdk) = crate::testing::need(crate::runner::detect_jdks().into_iter().next(), "jdk") else { return };
         let bin = |t: &str| Path::new(&jdk.home).join("bin").join(if cfg!(windows) { format!("{t}.exe") } else { t.to_string() });
         let dir = std::env::temp_dir().join(format!("logiq-debug-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("out")).unwrap();

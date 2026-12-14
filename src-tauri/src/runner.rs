@@ -121,7 +121,7 @@ pub fn detect_jdks() -> Vec<Jdk> {
             jdk_at(&h)
         })
         .collect();
-    jdks.sort_by(|a, b| b.major.cmp(&a.major));
+    jdks.sort_by_key(|j| std::cmp::Reverse(j.major));
     jdks
 }
 
@@ -560,6 +560,7 @@ struct Running {
     id: u32,
     child: Arc<Mutex<Child>>,
     stdin: Option<ChildStdin>,
+    group: Option<Arc<crate::job::Group>>,
 }
 
 #[derive(Default)]
@@ -636,6 +637,7 @@ pub(crate) fn start(app: AppHandle, runner: &Runner, mut cmd: Command) -> Result
     let id = runner.next.fetch_add(1, Ordering::SeqCst) + 1;
     no_window(&mut cmd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let group = crate::job::Group::adopt(&child).map(Arc::new);
     let started = Instant::now();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -649,6 +651,7 @@ pub(crate) fn start(app: AppHandle, runner: &Runner, mut cmd: Command) -> Result
     .flatten()
     .collect();
     let waiter = child.clone();
+    let released = group.clone();
     std::thread::spawn(move || {
         let code = loop {
             let status = waiter.lock().ok().and_then(|mut c| c.try_wait().ok()).flatten();
@@ -657,13 +660,16 @@ pub(crate) fn start(app: AppHandle, runner: &Runner, mut cmd: Command) -> Result
             }
             std::thread::sleep(Duration::from_millis(25));
         };
+        if let Some(g) = released {
+            g.release();
+        }
         // Let the last output arrive before saying the program ended.
         for r in readers {
             let _ = r.join();
         }
         let _ = app.emit("run-exit", ExitEvent { run_id: id, code, duration_ms: started.elapsed().as_millis() as u64 });
     });
-    *runner.current.lock().map_err(|e| e.to_string())? = Some(Running { id, child, stdin });
+    *runner.current.lock().map_err(|e| e.to_string())? = Some(Running { id, child, stdin, group });
     Ok(id)
 }
 
@@ -672,7 +678,7 @@ fn stop_current(runner: &Runner) {
         if let Some(r) = slot.take() {
             drop(r.stdin);
             if let Ok(mut c) = r.child.lock() {
-                let _ = c.kill();
+                crate::job::kill(&mut c, r.group.as_deref());
             }
         }
     }
@@ -876,7 +882,7 @@ mod tests {
     /// Compiles and runs a real program when a JDK is installed.
     #[test]
     fn compiles_with_installed_jdk() {
-        if detect_jdks().is_empty() {
+        if crate::testing::need(detect_jdks().into_iter().next(), "jdk").is_none() {
             return;
         }
         let dir = std::env::temp_dir().join(format!("logiq-javac-test-{}", std::process::id()));
@@ -895,7 +901,7 @@ mod tests {
 
     #[test]
     fn checks_unsaved_text_without_touching_out() {
-        if detect_jdks().is_empty() {
+        if crate::testing::need(detect_jdks().into_iter().next(), "jdk").is_none() {
             return;
         }
         let dir = std::env::temp_dir().join(format!("logiq-check-test-{}", std::process::id()));

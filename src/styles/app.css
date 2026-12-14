@@ -2791,6 +2791,19 @@ button.status-item:hover {
   user-select: text;
 }
 
+.test-output {
+  max-height: 7.5em;
+  margin: 0 8px 4px 52px;
+  padding: 5px 9px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-subtle);
+  font: 12px/1.45 var(--font-code);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
 /* ----- Sequence diagram ----- */
 
 .seq-stage {

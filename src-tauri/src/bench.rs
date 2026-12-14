@@ -17,6 +17,7 @@ const MARK: &str = "\u{1}LOGIQ ";
 struct Proc {
     child: Child,
     stdin: ChildStdin,
+    group: Option<crate::job::Group>,
 }
 
 #[derive(Default)]
@@ -53,7 +54,7 @@ fn helper_dir(app: &AppHandle, javac: &Path) -> Result<PathBuf, String> {
 fn stop(bench: &Bench) {
     if let Ok(mut slot) = bench.proc.lock() {
         if let Some(mut p) = slot.take() {
-            let _ = p.child.kill();
+            crate::job::kill(&mut p.child, p.group.as_ref());
         }
     }
 }
@@ -78,6 +79,7 @@ pub async fn bench_start(app: AppHandle, root: String, jdk_home: Option<String>)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = no_window(&mut cmd).spawn().map_err(|e| format!("Java couldn't be started: {e}"))?;
+        let group = crate::job::Group::adopt(&child);
         let stdout = child.stdout.take().ok_or("no output")?;
         let mut stderr = child.stderr.take().ok_or("no error output")?;
         let stdin = child.stdin.take().ok_or("no input")?;
@@ -107,7 +109,7 @@ pub async fn bench_start(app: AppHandle, root: String, jdk_home: Option<String>)
             }
         });
         *bench.replies.lock().map_err(err)? = Some(rx);
-        *bench.proc.lock().map_err(err)? = Some(Proc { child, stdin });
+        *bench.proc.lock().map_err(err)? = Some(Proc { child, stdin, group });
         receive(&bench, Duration::from_secs(20))
     })
     .await
@@ -158,7 +160,7 @@ mod tests {
     /// Runs the helper against a real class when a JDK is installed.
     #[test]
     fn helper_creates_objects_and_calls_methods() {
-        let Some(jdk) = crate::runner::detect_jdks().into_iter().next() else { return };
+        let Some(jdk) = crate::testing::need(crate::runner::detect_jdks().into_iter().next(), "jdk") else { return };
         let dir = std::env::temp_dir().join(format!("logiq-bench-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("LogiqBench.java"), HELPER).unwrap();
@@ -185,6 +187,7 @@ mod tests {
         drop(stdin);
         let mut out = String::new();
         child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+        let _ = child.wait();
         let answers: Vec<&str> = out.lines().filter_map(|l| l.strip_prefix(MARK)).collect();
         assert_eq!(answers.len(), 6, "{out}");
         assert!(answers[1].contains("\"name\":\"label\",\"type\":\"String\",\"value\":\"\\\"Ä\\\"\""), "{}", answers[1]);

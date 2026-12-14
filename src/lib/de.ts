@@ -583,6 +583,8 @@ export const de: Record<string, string> = {
   "Write methods with @Test in a class, for example CircleTest.": "Schreibe Methoden mit @Test in eine Klasse, zum Beispiel CircleTest.",
   "{0} of {1} tests failed": "{0} von {1} Tests fehlgeschlagen",
   "All {0} tests passed": "Alle {0} Tests bestanden",
+  "Another program is using the file (OneDrive or a virus scanner, perhaps). Save again in a moment.": "Ein anderes Programm benutzt die Datei (vielleicht OneDrive oder ein Virenscanner). Speichere gleich noch einmal.",
+  "What the test printed": "Was der Test ausgegeben hat",
   "Tests stopped": "Tests gestoppt",
   "The Output panel says why.": "Der Grund steht im Ausgabe-Panel.",
   "The tests didn't run": "Die Tests liefen nicht",

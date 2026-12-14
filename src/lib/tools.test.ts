@@ -25,6 +25,46 @@ describe("JUnit report", () => {
     expect(parseReport("")).toEqual([]);
   });
 
+  it("reads display names and what tests printed (from a real JUnit 1.12 report)", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="JUnit Jupiter" tests="2">
+<testcase name="area()" classname="shapes.CircleTest" time="0.012">
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:shapes.CircleTest]/[method:area()]
+display-name: Fläche stimmt
+]]></system-out>
+<system-out><![CDATA[
+
+]]></system-out>
+<system-out><![CDATA[
+area of 1: 3.14
+
+]]></system-out>
+</testcase>
+<testcase name="wrong()" classname="shapes.CircleTest" time="0.003">
+<failure message="no" type="java.lang.AssertionError">at shapes.CircleTest.wrong(CircleTest.java:18)</failure>
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:shapes.CircleTest]/[method:wrong()]
+display-name: wrong()
+]]></system-out>
+<system-err><![CDATA[
+about to fail
+
+]]></system-err>
+</testcase>
+<testcase name="grows(int)[1]" classname="shapes.CircleTest" time="0">
+<system-out><![CDATA[
+unique-id: [engine:junit-jupiter]/[class:shapes.CircleTest]/[test-template:grows(int)]/[test-template-invocation:#1]
+display-name: [1] 1
+]]></system-out>
+</testcase>
+</testsuite>`;
+    const [area, wrong, grows] = parseReport(xml);
+    expect([area.display, area.output]).toEqual(["Fläche stimmt", "area of 1: 3.14"]);
+    expect([wrong.display, wrong.output]).toEqual([undefined, "about to fail"]);
+    expect([grows.name, grows.display, grows.output]).toEqual(["grows(int)[1]", undefined, undefined]);
+  });
+
   it("writes a test class that parses", () => {
     const src = testSkeleton("Circle", "shapes", ["area", "moveBy"]);
     const t = parseJava(src).types[0];

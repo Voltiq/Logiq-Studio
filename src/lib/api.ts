@@ -2,6 +2,7 @@
  * The native side, one typed function per command. In a plain browser during
  * development `installMock` (lib/mock.ts) answers instead.
  */
+import { t } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
@@ -67,8 +68,11 @@ export function previewUrl(relativePath: string): string {
   return windows ? `http://logiq-preview.localhost/${path}` : `logiq-preview://localhost/${path}`;
 }
 
+/** A failure as text; messages from the native side that have a translation are shown in it. */
 export function errorText(e: unknown): string {
-  if (typeof e === "string") return e;
-  if (e instanceof Error) return e.message;
-  return String(e);
+  const text = typeof e === "string" ? e : e instanceof Error ? e.message : String(e);
+  return t(text);
 }
+
+// Messages of the native side, listed so that they are translated:
+// t("Another program is using the file (OneDrive or a virus scanner, perhaps). Save again in a moment.")

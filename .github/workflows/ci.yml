@@ -25,6 +25,14 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      # The tests that compile, run, debug and test Java need a JDK; without one they would only be skipped.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -39,8 +47,14 @@ jobs:
       - name: Interface tests
         run: npm test
 
+      - name: Rust lints
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
       - name: Rust tests
         working-directory: src-tauri
+        env:
+          LOGIQ_NEED_TOOLS: jdk
         run: cargo test --lib
 
       - name: Build the app (no installer)

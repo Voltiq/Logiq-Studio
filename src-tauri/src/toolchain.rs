@@ -431,7 +431,14 @@ pub async fn native_compile(program: String, args: Vec<String>, cwd: String, fil
 // ----- PHP's built-in web server --------------------------------------------------------------
 
 #[derive(Default)]
-pub struct PhpServer(Mutex<Option<(Child, String, u16)>>);
+pub struct PhpServer(Mutex<Option<Served>>);
+
+struct Served {
+    child: Child,
+    root: String,
+    port: u16,
+    group: Option<crate::job::Group>,
+}
 
 fn free_port() -> Result<u16, String> {
     Ok(TcpListener::bind("127.0.0.1:0").map_err(err)?.local_addr().map_err(err)?.port())
@@ -442,11 +449,11 @@ fn free_port() -> Result<u16, String> {
 pub async fn php_serve(state: State<'_, PhpServer>, root: String, php: String) -> Result<u16, String> {
     {
         let mut slot = state.0.lock().map_err(err)?;
-        if let Some((child, r, port)) = slot.as_mut() {
-            if *r == root && matches!(child.try_wait(), Ok(None)) {
-                return Ok(*port);
+        if let Some(s) = slot.as_mut() {
+            if s.root == root && matches!(s.child.try_wait(), Ok(None)) {
+                return Ok(s.port);
             }
-            let _ = child.kill();
+            crate::job::kill(&mut s.child, s.group.as_ref());
         }
         *slot = None;
     }
@@ -454,6 +461,7 @@ pub async fn php_serve(state: State<'_, PhpServer>, root: String, php: String) -
     let mut cmd = Command::new(&php);
     cmd.args(["-S", &format!("127.0.0.1:{port}"), "-t", &root]).current_dir(&root).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let mut child = no_window(&mut cmd).spawn().map_err(|e| format!("PHP couldn't be started: {e}"))?;
+    let group = crate::job::Group::adopt(&child);
     let started = Instant::now();
     loop {
         if TcpStream::connect_timeout(&format!("127.0.0.1:{port}").parse().map_err(err)?, Duration::from_millis(200)).is_ok() {
@@ -468,15 +476,15 @@ pub async fn php_serve(state: State<'_, PhpServer>, root: String, php: String) -
         }
         std::thread::sleep(Duration::from_millis(40));
     }
-    *state.0.lock().map_err(err)? = Some((child, root, port));
+    *state.0.lock().map_err(err)? = Some(Served { child, root, port, group });
     Ok(port)
 }
 
 #[tauri::command]
 pub fn php_serve_stop(state: State<PhpServer>) {
     if let Ok(mut slot) = state.0.lock() {
-        if let Some((mut child, _, _)) = slot.take() {
-            let _ = child.kill();
+        if let Some(mut s) = slot.take() {
+            crate::job::kill(&mut s.child, s.group.as_ref());
         }
     }
 }
@@ -531,7 +539,7 @@ lld-link: error: undefined symbol: helper\n";
     /// Compiles and runs a C program with the compiler found here, when there is one.
     #[test]
     fn compiles_c_with_found_compiler() {
-        let Some(cc) = find("cc", None, true).into_iter().next() else { return };
+        let Some(cc) = crate::testing::need(find("cc", None, true).into_iter().next(), "cc") else { return };
         let dir = std::env::temp_dir().join(format!("logiq-cc-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("main.c"), "#include <stdio.h>\nint main(void) {\n    int n = 0;\n    if (scanf(\"%d\", &n) != 1) return 2;\n    printf(\"Grüße %d\\n\", n * 2);\n    return 0;\n}\n").unwrap();
@@ -553,7 +561,7 @@ lld-link: error: undefined symbol: helper\n";
 
     #[test]
     fn serves_php() {
-        let Some(php) = find("php", None, true).into_iter().next() else { return };
+        let Some(php) = crate::testing::need(find("php", None, true).into_iter().next(), "php") else { return };
         let dir = std::env::temp_dir().join(format!("logiq-php-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("index.php"), "<?php echo 'Hallo ' . (6 * 7);").unwrap();
@@ -568,6 +576,7 @@ lld-link: error: undefined symbol: helper\n";
             std::thread::sleep(Duration::from_millis(50));
         };
         let _ = child.kill();
+        let _ = child.wait();
         assert_eq!(body, "Hallo 42");
         let _ = std::fs::remove_dir_all(dir);
     }

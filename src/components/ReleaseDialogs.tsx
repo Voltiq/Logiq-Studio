@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CloudDownload, Download, FolderOpen, RefreshCw, TriangleAlert, Upload } from "lucide-react";
 import { open as pickPath, save as pickSavePath } from "@tauri-apps/plugin-dialog";
 import { Modal } from "./ui/Modal";
@@ -7,11 +7,11 @@ import { Checkbox, Toggle } from "./ui/Field";
 import { ProgressBar } from "./ui/Feedback";
 import { api, errorText } from "../lib/api";
 import { closeDialog, get, openDialog, setSettings, toast, useStore, type Dialog } from "../lib/store";
-import { findUpdate, installUpdate, skipVersion } from "../lib/updates";
+import { findUpdate, installUpdate, notesSince, skipVersion } from "../lib/updates";
 import { showLog } from "../lib/log";
 import { settingsFromFile, settingsToFile } from "../lib/settingsFile";
 import { APP_VERSION } from "../lib/version";
-import { applyEditorSettings } from "../lib/actions";
+import { applyEditorSettings, saveSession } from "../lib/actions";
 import { applyTheme } from "../lib/theme";
 import { t } from "../lib/i18n";
 
@@ -30,7 +30,7 @@ export function Notes({ text }: { text: string }) {
   return (
     <div className="update-notes" tabIndex={0}>
       {blocks.map((b, i) => (
-        <p key={i} className={b.startsWith("- ") ? "is-item" : undefined}>
+        <p key={i} className={b.startsWith("- ") ? "is-item" : b.startsWith("#") ? "is-heading" : undefined}>
           {inline(b.replace(/^(- |#+ )/, "").replace(/\s*\n\s*/g, " "))}
         </p>
       ))}
@@ -46,6 +46,15 @@ export function UpdateDialog({ d }: { d: Extract<Dialog, { kind: "update" }> }) 
   const [progress, setProgress] = useState<number | null>(null);
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An update can skip versions: what changed in all of them, when the changelog can be read.
+  const [notes, setNotes] = useState(update.body ?? "");
+  useEffect(() => {
+    let live = true;
+    void notesSince(update).then((n) => live && n && setNotes(n));
+    return () => {
+      live = false;
+    };
+  }, [update]);
   const leave = (skip: boolean) => {
     if (skip) skipVersion(update.version);
     if (quiet) setSettings({ checkUpdates: false });
@@ -55,6 +64,8 @@ export function UpdateDialog({ d }: { d: Extract<Dialog, { kind: "update" }> }) 
     if (quiet) setSettings({ checkUpdates: false });
     setInstalling(true);
     setError(null);
+    // The installer closes Logiq Studio without asking: the open tabs (and, with hot exit, unsaved text) come back.
+    saveSession();
     try {
       await installUpdate(update, setProgress);
     } catch (e) {
@@ -90,7 +101,7 @@ export function UpdateDialog({ d }: { d: Extract<Dialog, { kind: "update" }> }) 
           {t("Save your files first: with “Keep unsaved changes when closing” off, changes that are not saved are lost when Logiq Studio restarts.")}
         </p>
       )}
-      {update.body?.trim() && <Notes text={update.body} />}
+      {notes.trim() && <Notes text={notes} />}
       <Checkbox checked={quiet} onChange={setQuiet} disabled={installing} label={t("Don’t look for updates at start")} />
       {installing && <ProgressBar value={progress ?? 0} indeterminate={progress === null} label={t("Downloading the update")} />}
       {error && (
