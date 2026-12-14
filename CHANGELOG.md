@@ -2,6 +2,13 @@
 
 What changed in each version of Logiq Studio. The release workflow publishes a version's section as its release notes, and installed copies show it when they offer the update.
 
+## 1.13.0
+
+- **Stop ends everything a program started**, and closing Logiq Studio, even after a crash, ends what still runs: the object bench and PHP's web server kept running before. A program that ends by itself leaves what it opened alone.
+- **Saving waits for a file another program holds** (OneDrive, a virus scanner) and says so in plain words if it stays busy.
+- **Tests**: names as `@DisplayName` gives them, and what each test printed, under it. JUnit 4 tests run beside JUnit 5's when `junit-4.13.2.jar` and `hamcrest-core-1.3.jar` are in `lib`.
+- **Updates** show what changed in every version since yours, and keep your open tabs (and, with hot exit, unsaved text) through the restart.
+
 ## 1.12.2
 
 - **Tests can be stopped**: a test that never ends has a **Stop** button now, and closing Logiq Studio ends it too.
