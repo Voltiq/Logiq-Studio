@@ -13,25 +13,33 @@ export const EDITOR = `(()=>{const c=[...document.querySelectorAll(".cm-content"
 
 /** Connects to the app's page on `port`; screenshots go to `shots`. */
 export async function connect(port, shots) {
+  // At first the WebView may show about:blank; the app's page comes after (slowly on a cold machine).
+  const isApp = (p) => p.type === "page" && /tauri\.localhost|localhost:1420/.test(p.url);
   let pages = [];
-  for (let i = 0; i < 100 && !pages.some((p) => p.type === "page"); i++) {
+  for (let i = 0; i < 200 && !pages.some(isApp); i++) {
     pages = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json(), () => []);
-    if (!pages.some((p) => p.type === "page")) await wait(300);
+    if (!pages.some(isApp)) await wait(300);
   }
-  const page = pages.find((p) => p.type === "page" && /tauri\.localhost|localhost:1420/.test(p.url));
+  const page = pages.find(isApp);
   if (!page) throw new Error("the app's page isn't there");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = () => no(new Error("no connection to the app's page")))));
   let id = 0;
   const waiting = new Map();
   const errors = [];
+  /** What the language servers logged ("[lsp] …"), for a failing journey's report. */
+  const lsp = [];
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data);
     if (d.id) {
       waiting.get(d.id)?.(d);
       waiting.delete(d.id);
     } else if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
-    else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") errors.push("console: " + d.params.args.map((a) => a.value ?? a.description).join(" "));
+    else if (d.method === "Runtime.consoleAPICalled") {
+      const text = d.params.args.map((a) => a.value ?? a.description).join(" ");
+      if (d.params.type === "error") errors.push("console: " + text);
+      if (/^\[lsp\]/.test(text)) lsp.push(text.slice(0, 300));
+    }
   };
   ws.onclose = () => {
     for (const f of waiting.values()) f({ error: { message: "the app's page closed" } });
@@ -48,6 +56,7 @@ export async function connect(port, shots) {
 
   const d = {
     errors,
+    lsp,
     send,
     wait,
     /** Runs `body` (a function body, may await) in the page and returns its value. */

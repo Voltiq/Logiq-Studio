@@ -441,8 +441,8 @@ export async function startJavaServer() {
       },
       extendedClientCapabilities: { classFileContentsSupport: false },
     },
-    // The first start indexes the JDK, which takes a while.
-    60000,
+    // The first start in a project indexes the JDK, which takes minutes on a slow computer.
+    300000,
   );
   clients.java = client;
   client.connect(await nativeTransport("java"));

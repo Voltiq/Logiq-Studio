@@ -172,6 +172,7 @@ for (const j of journeys) {
     if (errors.length) throw new Error(`errors in the page: ${errors.slice(0, 3).join(" | ")}`);
   } catch (e) {
     failure = e;
+    failure.lsp = d?.lsp.slice(-15) ?? [];
     if (d) await d.shot(j.name + "-failed").catch(() => {});
   }
   if (app && !app.exited()) await ctx.stop().catch((e) => (failure ??= e));
@@ -192,6 +193,7 @@ for (const j of journeys) {
   results.push({ name: j.name, status: failure ? "failed" : "passed", note: failure?.message.split("\n")[0] });
   console.log(`${failure ? "✗" : "✓"} ${j.name} (${seconds} s)${failure ? ": " + failure.message.split("\n")[0] : ""}`);
   if (failure || process.env.LOGIQ_E2E_VERBOSE) console.log(steps.join("\n"));
+  if (failure?.lsp?.length) console.log("  language servers said:\n    " + failure.lsp.join("\n    "));
   const noStart = /debug port didn't open/.test(failure?.message ?? "");
   if (noStart) console.log(failure.message.split("\n").slice(1).join("\n"));
   unstartable = noStart ? unstartable + 1 : 0;

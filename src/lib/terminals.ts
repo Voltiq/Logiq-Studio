@@ -47,6 +47,8 @@ interface Instance {
   shell: Shell;
   cwd: string;
   started: boolean;
+  /** The shell's terminal is open: text can go to it (until then it waits in `queued`). */
+  ready: boolean;
   /** Text to type once the shell is up (Run in terminal before it started). */
   queued: string[];
 }
@@ -112,12 +114,14 @@ async function spawn(id: number) {
   const inst = instances.get(id);
   if (!inst) return;
   inst.started = true;
+  inst.ready = false;
   setT((s) => ({ tabs: s.tabs.map((x) => (x.id === id ? { ...x, exited: false } : x)) }));
   try {
     // A project's Python environment is active in its terminals.
     const { terminalEnvironment } = await import("../languages");
     const extra = await terminalEnvironment().catch(() => ({ env: {}, pathPrepend: [] as string[] }));
     await invoke("term_open", { id, shell: inst.shell.path, args: inst.shell.args, cwd: inst.cwd, cols: inst.term.cols, rows: inst.term.rows, jdkHome: getApp().settings.jdkHome || null, env: extra.env, pathPrepend: extra.pathPrepend });
+    inst.ready = true;
     for (const text of inst.queued.splice(0)) void invoke("term_write", { id, data: text }).catch(() => {});
   } catch (e) {
     inst.term.write(`\x1b[31m${errorText(e)}\x1b[0m\r\n`);
@@ -152,7 +156,7 @@ export async function newTerminal(shellId?: string, cwd?: string): Promise<numbe
   term.loadAddon(new WebLinksAddon((_e, uri) => void openUrl(uri).catch(() => {})));
   const el = document.createElement("div");
   el.className = "terminal-screen";
-  const inst: Instance = { term, fit, el, shell, cwd: cwd ?? getApp().root ?? "", started: false, queued: [] };
+  const inst: Instance = { term, fit, el, shell, cwd: cwd ?? getApp().root ?? "", started: false, ready: false, queued: [] };
   instances.set(id, inst);
   term.onData((data) => {
     const tab = getT().tabs.find((x) => x.id === id);
@@ -266,7 +270,7 @@ export async function runInTerminal(command: string, opts: { fresh?: boolean; cw
   showTerminal(id);
   const inst = instances.get(id)!;
   const text = command + "\r";
-  if (inst.started) void invoke("term_write", { id, data: text }).catch(() => {});
+  if (inst.ready) void invoke("term_write", { id, data: text }).catch(() => {});
   else inst.queued.push(text);
   return id;
 }
