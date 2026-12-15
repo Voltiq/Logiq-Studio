@@ -8,7 +8,7 @@
 // LOGIQ_NEED_TOOLS  tools that must be there (jdk,git,…): a journey that needs a missing one fails instead of
 //                   being skipped
 // LOGIQ_E2E_DOWNLOADS=1  lets journeys download what they need (JUnit, the Java language server)
-import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -51,6 +51,40 @@ function javaServer() {
   execFileSync(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xzf", archive, "-C", mine], { stdio: "inherit" });
   rmSync(archive);
   return existsSync(join(mine, "plugins"));
+}
+
+/** Why JDT LS didn't come up: the tails of its logs, and what it says when started by hand for 20 s. */
+async function jdtlsReport() {
+  const out = [];
+  const tail = (file) => {
+    try {
+      out.push(`${file}:`, ...readFileSync(file, "utf8").trim().split(/\r?\n/).slice(-25).map((l) => "  " + l));
+    } catch {
+      // Not there.
+    }
+  };
+  const mine = join(ROAMING, "jdtls");
+  const config = join(mine, "config_win");
+  for (const f of existsSync(config) ? readdirSync(config) : []) if (f.endsWith(".log")) tail(join(config, f));
+  const spaces = join(LOCAL, "jdtls-workspaces");
+  for (const w of existsSync(spaces) ? readdirSync(spaces) : []) tail(join(spaces, w, ".metadata", ".log"));
+  const plugins = existsSync(join(mine, "plugins")) ? readdirSync(join(mine, "plugins")) : [];
+  const jar = plugins.find((n) => n.startsWith("org.eclipse.equinox.launcher_") && n.endsWith(".jar"));
+  if (!jar) return [...out, "no launcher in " + mine].join("\n");
+  const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, "bin", "java.exe") : "java";
+  const probe = join(WORK, "jdtls-probe");
+  mkdirSync(probe, { recursive: true });
+  const { spawn } = await import("node:child_process");
+  const p = spawn(java, ["-Declipse.application=org.eclipse.jdt.ls.core.id1", "-Dosgi.bundles.defaultStartLevel=4", "-Declipse.product=org.eclipse.jdt.ls.core.product", "-Dlog.level=ALL", "-Xmx1G", "--add-modules=ALL-SYSTEM", "-jar", join(mine, "plugins", jar), "-configuration", config, "-data", probe]);
+  let text = "";
+  p.stdout.on("data", (b) => (text += b));
+  p.stderr.on("data", (b) => (text += b));
+  let code = null;
+  p.on("exit", (c) => (code = c));
+  for (let i = 0; i < 40 && code === null; i++) await wait(500);
+  if (code === null) p.kill();
+  out.push(`started by hand (${jar}): ${code === null ? "still running after 20 s" : "ended with " + code}`, ...text.trim().split(/\r?\n/).slice(-25).map((l) => "  " + l));
+  return out.join("\n");
 }
 
 const TOOLS = {
@@ -194,6 +228,7 @@ for (const j of journeys) {
   console.log(`${failure ? "✗" : "✓"} ${j.name} (${seconds} s)${failure ? ": " + failure.message.split("\n")[0] : ""}`);
   if (failure || process.env.LOGIQ_E2E_VERBOSE) console.log(steps.join("\n"));
   if (failure?.lsp?.length) console.log("  language servers said:\n    " + failure.lsp.join("\n    "));
+  if (failure && /JDT LS|Java language server/.test(failure.message)) console.log(await jdtlsReport());
   const noStart = /debug port didn't open/.test(failure?.message ?? "");
   if (noStart) console.log(failure.message.split("\n").slice(1).join("\n"));
   unstartable = noStart ? unstartable + 1 : 0;
