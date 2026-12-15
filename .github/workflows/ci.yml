@@ -29,13 +29,15 @@ jobs:
           components: clippy
 
       # The tests that compile, run, debug and test Java need a JDK; without one they would only be skipped.
-      # The journeys run a program with JDK 17 and 21 (JAVA_HOME_17_X64…); the last one listed is the default.
+      # The journeys run a program with JDK 17 and 21 (JAVA_HOME_17_X64…); the last one listed is the default,
+      # 25, which the Java language server's current builds need.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: |
             17
             21
+            25
 
       - uses: Swatinem/rust-cache@v2
         with:

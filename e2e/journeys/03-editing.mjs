@@ -23,9 +23,10 @@ export default {
       await d.must(`${EDITOR}.state.doc.toString().includes('System.out.println("typed");')`, "the snippet didn't expand", 4000);
     });
     // The first start in a project indexes the JDK: minutes on a slow computer.
-    await ctx.step("the Java language server is ready", () =>
-      d.must(`document.querySelector(".statusbar, footer")?.innerText.match(/JDT LS(?! starting)(?! stopped)/)`, "JDT LS isn't ready", 300000),
-    );
+    await ctx.step("the Java language server is ready", async () => {
+      const state = await d.must(`document.querySelector(".statusbar, footer")?.innerText.match(/JDT LS(?! starting)( stopped)?/)?.[0]`, "JDT LS isn't ready", 300000);
+      if (state.includes("stopped")) throw new Error(`JDT LS stopped: ${(await d.toasts()).join(" | ") || "no message"}`);
+    });
     await ctx.step("completion lists Counter's methods after c.", async () => {
       await d.type("c.");
       const list = await d.must(

@@ -143,6 +143,37 @@ pub fn jdtls_status(app: AppHandle) -> Option<String> {
     launcher(&dir).map(|_| dir.to_string_lossy().to_string())
 }
 
+/// The Java version JDT LS in `dir` needs at least: what its start script checks for, or more when a start
+/// failed for want of a newer Java (its log then names the version a bundle requires). 21 when neither says.
+pub fn java_needed(dir: &Path) -> u32 {
+    let mut need = std::fs::read_to_string(dir.join("bin").join("jdtls.py"))
+        .ok()
+        .and_then(|s| regex::Regex::new(r"requires at least Java (\d+)").ok()?.captures(&s)?.get(1)?.as_str().parse().ok())
+        .unwrap_or(21);
+    let config = dir.join(if cfg!(windows) {
+        "config_win"
+    } else if cfg!(target_os = "macos") {
+        "config_mac"
+    } else {
+        "config_linux"
+    });
+    if let (Ok(rd), Ok(re)) = (std::fs::read_dir(&config), regex::Regex::new(r"osgi\.ee=JavaSE\)\(version=(\d+)")) {
+        for e in rd.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "log")) {
+            let text = std::fs::read_to_string(e.path()).unwrap_or_default();
+            for c in re.captures_iter(&text) {
+                need = need.max(c[1].parse().unwrap_or(0));
+            }
+        }
+    }
+    need
+}
+
+/// The Java version the installed JDT LS needs at least.
+#[tauri::command]
+pub fn jdtls_needs(app: AppHandle) -> Result<u32, String> {
+    Ok(java_needed(&jdtls_dir(&app)?))
+}
+
 /// Downloads the latest JDT LS build and unpacks it into `dir`.
 pub fn install_into(dir: &Path) -> Result<(), String> {
     let resp = ureq::get(JDTLS_URL).call().map_err(|e| format!("The download failed: {e}"))?;
@@ -220,6 +251,26 @@ pub fn jdtls_start(app: AppHandle, root: String, jdk_home: Option<String>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn java_needed_reads_the_script_and_failed_starts() {
+        let dir = std::env::temp_dir().join(format!("logiq-jdtls-needs-{}", std::process::id()));
+        let config = dir.join(if cfg!(windows) {
+            "config_win"
+        } else if cfg!(target_os = "macos") {
+            "config_mac"
+        } else {
+            "config_linux"
+        });
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::create_dir_all(&config).unwrap();
+        assert_eq!(java_needed(&dir), 21);
+        std::fs::write(dir.join("bin").join("jdtls.py"), "\t\traise Exception(\"jdtls requires at least Java 23\")\n").unwrap();
+        assert_eq!(java_needed(&dir), 23);
+        std::fs::write(config.join("1.log"), "Unresolved requirement: Require-Capability: osgi.ee; filter:=\"(&(osgi.ee=JavaSE)(version=25))\"").unwrap();
+        assert_eq!(java_needed(&dir), 25);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn frames_round_trip() {

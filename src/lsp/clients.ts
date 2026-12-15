@@ -36,6 +36,7 @@ import { pathToUri, uriToPath } from "./uri";
 import type { MenuItem } from "../components/ui/Menu";
 import { PLUGINS, pluginById } from "../languages";
 import type { ServerSpec } from "../languages/plugin";
+import { javaServerJdk, runtimeName } from "./javaJdk";
 
 /** "java", "ts", "web", or a plug-in's server ("clangd", "python", "php", "kotlin"). */
 export type ServerId = string;
@@ -234,8 +235,10 @@ async function nativeTransport(id: string, spec?: ServerSpec): Promise<Transport
     await listen<{ id: string; message: string }>("lsp-message", (e) => nativeDeliver[e.payload.id]?.(e.payload.message));
     await listen<string>("lsp-exit", (e) => {
       if (e.payload === "java" && useLsp.getState().java !== "off") {
+        const starting = useLsp.getState().java === "starting";
         useLsp.setState({ java: "failed" });
         stopServer("java");
+        if (starting) void javaServerEnded();
       }
       const plugin = useLsp.getState().plugins[e.payload];
       if (plugin && plugin.state !== "missing") {
@@ -401,6 +404,31 @@ export async function javaServerInstalled(): Promise<boolean> {
   return !!(await invoke<string | null>("jdtls_status").catch(() => null));
 }
 
+/** The Java version JDT LS needed when it last started, and whether it was started again for a newer one. */
+let javaNeeded = 0;
+let javaRetried = false;
+
+/** The Java version JDT LS needs, as far as known (21 before it first started). */
+export function javaServerNeeds(): number {
+  return javaNeeded || 21;
+}
+
+/** JDT LS ended while it started: when it turned out to need a newer Java, it starts again once on one. */
+async function javaServerEnded() {
+  const needs = await invoke<number>("jdtls_needs").catch(() => javaNeeded);
+  if (needs > javaNeeded && !javaRetried) {
+    javaRetried = true;
+    await startJavaServer();
+    return;
+  }
+  const newest = get().jdks[0];
+  toast(
+    "error",
+    t("The Java language server didn't start"),
+    newest && newest.major < needs ? t("It needs Java {0} or newer; the newest JDK here is {1}. Install JDK {0} (for example from adoptium.net); your projects can keep their JDK.", needs, newest.major) : t("It ended as it started."),
+  );
+}
+
 /** Starts JDT LS for the open folder when it is installed and switched on. */
 export async function startJavaServer() {
   stopServer("java");
@@ -416,9 +444,22 @@ export async function startJavaServer() {
     refreshLanguages?.(["java"]);
     return;
   }
+  const needs = await invoke<number>("jdtls_needs").catch(() => 21);
+  javaNeeded = needs;
+  const jdk = javaServerJdk(get().jdks, get().settings.jdkHome, needs);
+  if (!jdk && get().jdks.length) {
+    useLsp.setState({ java: "failed" });
+    refreshLanguages?.(["java"]);
+    toast(
+      "error",
+      t("The Java language server didn't start"),
+      t("It needs Java {0} or newer; the newest JDK here is {1}. Install JDK {0} (for example from adoptium.net); your projects can keep their JDK.", needs, get().jdks[0].major),
+    );
+    return;
+  }
   useLsp.setState({ java: "starting" });
   try {
-    await invoke("jdtls_start", { root, jdkHome: get().settings.jdkHome || get().jdks[0]?.home || null });
+    await invoke("jdtls_start", { root, jdkHome: jdk?.home ?? null });
   } catch (e) {
     useLsp.setState({ java: "failed" });
     toast("error", t("The Java language server didn't start"), errorText(e));
@@ -430,6 +471,8 @@ export async function startJavaServer() {
       settings: {
         java: {
           project: { referencedLibraries: ["lib/**/*.jar"] },
+          // On a newer JDK than the project's, JDT LS still compiles for the project's.
+          ...(jdk?.project ? { configuration: { runtimes: [{ name: runtimeName(jdk.project.major), path: jdk.project.home, default: true }] } } : {}),
           format: { enabled: false },
           signatureHelp: { enabled: true },
           completion: {
@@ -448,8 +491,13 @@ export async function startJavaServer() {
   client.connect(await nativeTransport("java"));
   refreshLanguages?.(["java"]);
   client.initializing.then(
-    () => useLsp.setState({ java: "ready" }),
+    () => {
+      javaRetried = false;
+      useLsp.setState({ java: "ready" });
+    },
     (e) => {
+      // When the process ended, that was reported already.
+      if (clients.java !== client) return;
       useLsp.setState({ java: "failed" });
       toast("error", t("The Java language server didn't start"), errorText(e?.message ?? e));
     },

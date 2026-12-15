@@ -147,6 +147,7 @@ pub fn run() {
             lsp::jdtls_status,
             lsp::jdtls_install,
             lsp::jdtls_start,
+            lsp::jdtls_needs,
             terminal::term_shells,
             terminal::term_open,
             terminal::term_write,

@@ -6,7 +6,7 @@ import type { Settings } from "../lib/settings";
 import type { ThemePreference } from "../lib/types";
 import { applyTheme } from "../lib/theme";
 import { loadShells, useTerminals } from "../lib/terminals";
-import { installJavaServer, startJavaServer, useLsp } from "../lsp/clients";
+import { installJavaServer, javaServerNeeds, startJavaServer, useLsp } from "../lsp/clients";
 import { LanguageSettings } from "./LanguageSettings";
 import { SnippetSettings } from "./SnippetSettings";
 import { isSnippetSet } from "../editor/snippets";
@@ -129,7 +129,7 @@ function JavaServerSetting() {
               : state === "installing"
                 ? t("Downloading and unpacking (about 50 MB)…")
                 : state === "failed"
-                  ? t("It stopped. It needs Java 21 or newer to run.")
+                  ? t("It stopped. It needs Java {0} or newer to run.", javaServerNeeds())
                   : missing
                     ? t("Eclipse JDT LS gives errors as you type, completion that knows types and quick fixes. It is downloaded once (about 50 MB) from eclipse.org.")
                     : t("Switched off. Java uses Logiq Studio's own completion and the compiler's errors.")}
