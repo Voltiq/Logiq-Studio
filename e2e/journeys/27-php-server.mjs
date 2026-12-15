@@ -11,9 +11,10 @@ export default {
     await d.skipTour();
     await d.open("hello.php");
     await ctx.step("completion knows PHP's functions", async () => {
-      // On a line of its own: right before echo it would make one word, strtouecho.
-      await d.cursor("<?php", true);
-      await d.type("\nstrtou");
+      // A statement of its own at the end, as one writes: before another statement it would make one broken
+      // statement with it, and intelephense offers nothing there.
+      await d.cursor('"\\n";', true);
+      await d.type("\n$x = strtou");
       // While intelephense still indexes PHP's own functions it answers with nothing; ask again, as a person would.
       const listed = `[...document.querySelectorAll(".cm-tooltip-autocomplete li")].some(e=>e.textContent.includes("strtoupper"))`;
       let found = false;
