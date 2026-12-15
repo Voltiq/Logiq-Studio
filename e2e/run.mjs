@@ -206,7 +206,9 @@ for (const j of journeys) {
     if (errors.length) throw new Error(`errors in the page: ${errors.slice(0, 3).join(" | ")}`);
   } catch (e) {
     failure = e;
-    failure.lsp = d?.lsp.slice(-30) ?? [];
+    // The servers' talk without the completion requests (a journey asking again repeats them): its start and end.
+    const talk = (d?.lsp ?? []).filter((l) => !/textDocument\/completion|"items":\[\]/.test(l));
+    failure.lsp = talk.length > 60 ? [...talk.slice(0, 45), "…", ...talk.slice(-15)] : talk;
     if (d) await d.shot(j.name + "-failed").catch(() => {});
   }
   if (app && !app.exited()) await ctx.stop().catch((e) => (failure ??= e));

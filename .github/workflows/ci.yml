@@ -131,6 +131,8 @@ jobs:
       - name: Interface coverage
         # The coverage package matches vitest's version and is installed here only.
         shell: pwsh
+        env:
+          LOGIQ_COVERAGE: "1"
         run: |
           $v = node -p "require('./node_modules/vitest/package.json').version"
           npm install --no-save "@vitest/coverage-v8@$v"

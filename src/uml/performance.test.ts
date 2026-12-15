@@ -13,6 +13,9 @@ import { parseConflicts } from "../lib/gitParse";
 import { visibleNodes } from "./visible";
 import { Text } from "@codemirror/state";
 import { changeMarks } from "../editor/gitGutter";
+
+// Measured for coverage, the code runs several times slower; the limits stretch with it.
+const SLOW = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.LOGIQ_COVERAGE ? 4 : 1;
 import { rowWindow } from "../lib/rowWindow";
 
 function project(classes: number): string[] {
@@ -51,16 +54,16 @@ describe("a large project", () => {
     });
     console.log(`400 classes, ${diagram.edges.length} lines: parse ${parse.toFixed(0)} ms, build ${build.toFixed(0)} ms, layout ${layout.toFixed(0)} ms, routing ${routing.toFixed(0)} ms`);
     expect(diagram.nodes.length).toBe(400);
-    expect(parse).toBeLessThan(1500);
-    expect(build).toBeLessThan(1500);
-    expect(layout).toBeLessThan(3000);
-    expect(routing).toBeLessThan(1500);
+    expect(parse).toBeLessThan(1500 * SLOW);
+    expect(build).toBeLessThan(1500 * SLOW);
+    expect(layout).toBeLessThan(3000 * SLOW);
+    expect(routing).toBeLessThan(1500 * SLOW);
 
     // Only what is on screen is drawn.
     const [shown, culling] = time(() => visibleNodes(diagram.nodes, positions, { x: 0, y: 0, k: 1 }, { w: 1600, h: 900 }));
     expect(shown.size).toBeLessThan(120);
     expect(shown.size).toBeGreaterThan(0);
-    expect(culling).toBeLessThan(50);
+    expect(culling).toBeLessThan(50 * SLOW);
   });
 
   it("parses a 20,000-line Java file and a long Python file while you type", () => {
@@ -76,11 +79,11 @@ describe("a large project", () => {
     const edited = big.replace("public int m1500(", "public long m1500(").replace("private int f2900;", "private int f2900;\n  private int extra;");
     const [marks, gutter] = time(() => changeMarks(Text.of(big.split("\n")), Text.of(edited.split("\n"))));
     expect(marks.size).toBe(2);
-    expect(gutter).toBeLessThan(400);
+    expect(gutter).toBeLessThan(400 * SLOW);
     console.log(`20,000 lines: Java ${java.toFixed(0)} ms, Python (7,000 lines) ${python.toFixed(0)} ms, conflict scan ${conflicts.toFixed(0)} ms, change bar ${gutter.toFixed(0)} ms`);
-    expect(java).toBeLessThan(1500);
-    expect(python).toBeLessThan(1500);
-    expect(conflicts).toBeLessThan(300);
+    expect(java).toBeLessThan(1500 * SLOW);
+    expect(python).toBeLessThan(1500 * SLOW);
+    expect(conflicts).toBeLessThan(300 * SLOW);
   });
 
   it("draws only the rows in view of a long list", () => {
@@ -97,6 +100,6 @@ describe("a large project", () => {
     const [hits, ms] = time(() => names.map((n) => fuzzy("thng4217serv", n)).filter((s) => s !== null).length);
     console.log(`50,000 names: ${ms.toFixed(0)} ms, ${hits} matches`);
     expect(hits).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(600);
+    expect(ms).toBeLessThan(600 * SLOW);
   });
 });
