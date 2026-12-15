@@ -29,10 +29,13 @@ jobs:
           components: clippy
 
       # The tests that compile, run, debug and test Java need a JDK; without one they would only be skipped.
+      # The journeys run a program with JDK 17 and 21 (JAVA_HOME_17_X64…); the last one listed is the default.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: |
+            17
+            21
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -57,6 +60,87 @@ jobs:
           LOGIQ_NEED_TOOLS: jdk
         run: cargo test --lib
 
-      - name: Build the app (no installer)
-        # Proves the whole app compiles in release mode, without signing anything.
-        run: npx tauri build --no-bundle
+      - name: Build the test build (no installer)
+        # The release app under a test identifier, its updater asking only 127.0.0.1: proves the whole app
+        # compiles in release mode, without signing anything, and is what the journeys drive.
+        run: npm run e2e:build
+
+      # What the journeys need besides the JDKs: the other languages with their language servers. Maven, Gradle,
+      # Git and LLVM (clang, clangd) come with the runner.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: none
+
+      - name: Language servers and Kotlin
+        shell: pwsh
+        run: |
+          python -m pip install --quiet python-lsp-server
+          npm install --global --silent intelephense
+          if (-not (Get-Command kotlinc -ErrorAction SilentlyContinue)) { choco install kotlinc --yes --no-progress }
+          $llvm = "C:\Program Files\LLVM\bin"
+          if (Test-Path $llvm) { Add-Content $env:GITHUB_PATH $llvm }
+
+      - name: Journeys in the real app
+        env:
+          LOGIQ_E2E_DOWNLOADS: "1"
+          LOGIQ_NEED_TOOLS: jdk,git,jdtls,downloads,jdk17,jdk21,mvn,gradle,kotlinc,python,pylsp,php,intelephense,clang,clangd
+        run: npm run e2e
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: e2e/out
+          if-no-files-found: ignore
+
+  coverage:
+    name: Coverage
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Install
+        run: npm ci
+
+      - name: Interface coverage
+        # The coverage package matches vitest's version and is installed here only.
+        shell: pwsh
+        run: |
+          $v = node -p "require('./node_modules/vitest/package.json').version"
+          npm install --no-save "@vitest/coverage-v8@$v"
+          npx vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=html --coverage.reportsDirectory=coverage/interface
+
+      - name: Rust coverage
+        working-directory: src-tauri
+        run: |
+          cargo llvm-cov --lib --summary-only
+          cargo llvm-cov report --html --output-dir ../coverage/rust
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage

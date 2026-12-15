@@ -31,3 +31,7 @@ test-data/
 
 # Java build output of projects opened here
 out/
+
+# The test build and what the journeys leave (screenshots of failures)
+e2e/app/
+e2e/out/

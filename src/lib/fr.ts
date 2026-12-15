@@ -1244,7 +1244,7 @@ export const fr: Record<string, string> = {
   "New Nassi–Shneiderman diagram…": "Nouveau diagramme de Nassi-Shneiderman…",
   "Something missing? Install a language and its tools in one step.": "Il manque quelque chose ? Installez un langage et ses outils en une étape.",
   "Updates and data": "Mises à jour et données",
-  "Search settings": "Rechercher dans les paramètres",
+  "Search settings": "Chercher un paramètre",
   "No setting matches.": "Aucun paramètre ne correspond.",
   "Nassi–Shneiderman diagram of this method": "Diagramme de Nassi-Shneiderman de cette méthode",
   "Statement": "Instruction",

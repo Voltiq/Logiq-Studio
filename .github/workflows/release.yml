@@ -68,3 +68,38 @@ jobs:
           prerelease: false
           # latest.json: what installed copies read to find this version.
           includeUpdaterJson: true
+
+  upgrade:
+    name: The previous version updates itself
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: The previous release's installer
+        id: previous
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $previous = gh release list --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq ".[].tagName" | Where-Object { $_ -ne $tag } | Select-Object -First 1
+          gh release download $previous --pattern "*-setup.exe" --dir "$env:RUNNER_TEMP\previous"
+          $file = (Get-ChildItem "$env:RUNNER_TEMP\previous\*-setup.exe").FullName
+          Add-Content $env:GITHUB_OUTPUT "installer=$file"
+          Add-Content $env:GITHUB_OUTPUT "version=$($tag.TrimStart('v'))"
+
+      - name: Install it, let it update, check what came through
+        run: node e2e/upgrade.mjs "${{ steps.previous.outputs.installer }}" "${{ steps.previous.outputs.version }}"
+
+      - name: Keep the screenshot
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upgrade-screenshot
+          path: e2e/out
+          if-no-files-found: ignore

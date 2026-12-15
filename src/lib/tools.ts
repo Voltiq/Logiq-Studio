@@ -49,9 +49,11 @@ async function beginShell() {
   }
   // The project's classes are usable in JShell once compiled.
   await compileJava(true);
-  useShell.setState({ text: "", running: true });
+  useShell.setState({ text: "", running: false });
   try {
     await invoke("jshell_start", { root, jdkHome: jdk() });
+    // Only now does a line typed reach JShell; before, it was lost.
+    useShell.setState({ running: true });
   } catch (e) {
     useShell.setState({ running: false, text: errorText(e) + "\n" });
   }
