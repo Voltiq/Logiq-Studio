@@ -194,9 +194,23 @@ async function answerServerRequest(method: string, params: any, spec?: ServerSpe
   }
 }
 
-function makeTransport(send: (msg: string) => void, onMessage: (deliver: (msg: string) => void) => void, spec?: ServerSpec): Transport {
+/** With localStorage "logiq.lspTrace" set, the traffic with the servers goes to the console (for finding faults). */
+const trace = (() => {
+  try {
+    return !!localStorage.getItem("logiq.lspTrace");
+  } catch {
+    return false;
+  }
+})();
+
+function makeTransport(rawSend: (msg: string) => void, onMessage: (deliver: (msg: string) => void) => void, spec?: ServerSpec): Transport {
   const handlers = new Set<(msg: string) => void>();
+  const send = (msg: string) => {
+    if (trace) console.debug(`[lsp] ${spec?.id ?? "worker"} → ${msg.slice(0, 400)}`);
+    rawSend(msg);
+  };
   onMessage((msg) => {
+    if (trace) console.debug(`[lsp] ${spec?.id ?? "worker"} ← ${msg.slice(0, 400)}`);
     let value: any;
     try {
       value = JSON.parse(msg);

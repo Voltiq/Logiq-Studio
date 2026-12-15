@@ -206,7 +206,7 @@ for (const j of journeys) {
     if (errors.length) throw new Error(`errors in the page: ${errors.slice(0, 3).join(" | ")}`);
   } catch (e) {
     failure = e;
-    failure.lsp = d?.lsp.slice(-15) ?? [];
+    failure.lsp = d?.lsp.slice(-30) ?? [];
     if (d) await d.shot(j.name + "-failed").catch(() => {});
   }
   if (app && !app.exited()) await ctx.stop().catch((e) => (failure ??= e));

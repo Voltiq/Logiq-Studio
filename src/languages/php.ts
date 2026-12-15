@@ -15,6 +15,17 @@ import { beginRun, missingTool, programArgs, startProgram } from "./run";
 import { currentTool, findTools, toolFor, toolLabel, toolMenu } from "./toolchain";
 import type { LanguagePlugin } from "./plugin";
 
+/** Intelephense's own defaults: what it asks for at start (without them it knows none of PHP's functions). */
+export const INTELEPHENSE_SETTINGS = {
+  // prettier-ignore
+  stubs: ["apache", "bcmath", "bz2", "calendar", "com_dotnet", "Core", "ctype", "curl", "date", "dba", "dom", "enchant", "exif", "FFI", "fileinfo", "filter", "fpm", "ftp", "gd", "gettext", "gmp", "hash", "iconv", "imap", "intl", "json", "ldap", "libxml", "mbstring", "meta", "mysqli", "oci8", "odbc", "openssl", "pcntl", "pcre", "PDO", "pdo_ibm", "pdo_mysql", "pdo_pgsql", "pdo_sqlite", "pgsql", "Phar", "posix", "pspell", "random", "readline", "Reflection", "session", "shmop", "SimpleXML", "snmp", "soap", "sockets", "sodium", "SPL", "sqlite3", "standard", "superglobals", "sysvmsg", "sysvsem", "sysvshm", "tidy", "tokenizer", "xml", "xmlreader", "xmlrpc", "xmlwriter", "xsl", "Zend OPcache", "zip", "zlib"],
+  files: { maxSize: 1000000, associations: ["*.php", "*.phtml"], exclude: ["**/.git/**", "**/node_modules/**", "**/vendor/**/{Tests,tests}/**"] },
+  completion: { insertUseDeclaration: true, fullyQualifyGlobalConstantsAndFunctions: false, triggerParameterHints: true, maxItems: 100 },
+  diagnostics: { enable: true },
+  format: { enable: false },
+  environment: { includePaths: [] },
+};
+
 const how = () => t("Install PHP from windows.php.net (unpack it to C:\\php) or with `winget install PHP.PHP.8.4`, then choose it in the status bar.");
 
 /** Whether a PHP file is a web page rather than a script. */
@@ -97,5 +108,6 @@ export const phpPlugin: LanguagePlugin = {
       return { program: s.path, args: name === "phpactor" ? ["language-server"] : ["--stdio"], name };
     },
     initializationOptions: () => ({ storagePath: undefined, clearCache: false }),
+    configuration: (section) => (section === "intelephense" ? INTELEPHENSE_SETTINGS : section.startsWith("intelephense.") ? ((INTELEPHENSE_SETTINGS as Record<string, unknown>)[section.slice(13)] ?? null) : null),
   },
 };

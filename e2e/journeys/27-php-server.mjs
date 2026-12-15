@@ -4,6 +4,11 @@ export default {
   needs: ["php", "intelephense"],
   timeout: 240000,
   async run(d, ctx) {
+    // The traffic with intelephense goes to the console, and into the report when this fails.
+    await d.ev(`localStorage.setItem("logiq.lspTrace", "1"); location.reload(); return 1`);
+    await d.wait(1500);
+    await d.must(`document.querySelector("#root > *")`, "the window didn't come back", 20000);
+    await d.skipTour();
     await d.open("hello.php");
     await ctx.step("completion knows PHP's functions", async () => {
       // On a line of its own: right before echo it would make one word, strtouecho.
