@@ -97,7 +97,14 @@ for (const e of existsSync(ROAMING) ? readdirSync(ROAMING) : []) if (e !== "jdtl
 mkdirSync(OUT, { recursive: true });
 
 const results = [];
+let unstartable = 0;
 for (const j of journeys) {
+  // Two journeys in a row that couldn't start the app: the rest won't either.
+  if (unstartable >= 2) {
+    results.push({ name: j.name, status: "failed", note: "not run: the app doesn't start" });
+    console.log(`✗ ${j.name}: not run, the app doesn't start`);
+    continue;
+  }
   const missing = (j.needs ?? []).filter((t) => !TOOLS[t]?.());
   if (missing.length) {
     const required = missing.filter((t) => NEED.includes(t));
@@ -123,7 +130,7 @@ for (const j of journeys) {
     git: (...args) => execFileSync("git", ["-C", project, ...args], { encoding: "utf8" }).trim(),
     /** Starts the app (again) on the same profile; the new driver. */
     async start(args = j.open === undefined ? [project] : j.open ? [join(project, j.open)] : []) {
-      app = await launch({ exe: EXE, profile, port: PORT, args, env: j.env });
+      app = await launch({ exe: EXE, profile, port: PORT, args, env: j.env, log: join(home, "app.log"), shot: join(OUT, `${j.name}-start.png`) });
       d = await connect(PORT, OUT);
       await d.must(`document.querySelector(".app, #root > *")`, "the window stayed empty", 20000);
       await d.skipTour();
@@ -185,6 +192,9 @@ for (const j of journeys) {
   results.push({ name: j.name, status: failure ? "failed" : "passed", note: failure?.message.split("\n")[0] });
   console.log(`${failure ? "✗" : "✓"} ${j.name} (${seconds} s)${failure ? ": " + failure.message.split("\n")[0] : ""}`);
   if (failure || process.env.LOGIQ_E2E_VERBOSE) console.log(steps.join("\n"));
+  const noStart = /debug port didn't open/.test(failure?.message ?? "");
+  if (noStart) console.log(failure.message.split("\n").slice(1).join("\n"));
+  unstartable = noStart ? unstartable + 1 : 0;
 }
 
 const failed = results.filter((r) => r.status === "failed");
