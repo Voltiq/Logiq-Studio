@@ -2,6 +2,14 @@
 
 What changed in each version of Logiq Studio. The release workflow publishes a version's section as its release notes, and installed copies show it when they offer the update.
 
+## 1.14.0
+
+- **Tested in the real app on every change**: 22 journeys drive the release build with real mouse and key input, from typing and running to the debugger, the designer, JUnit, JShell, Git, the UML diagram and the update window, plus a short journey for each language and build tool. They run in CI with JDK 17, 21 and 25, Maven, Gradle, Kotlin, Python, PHP and C installed, and after each release the previous version must update itself with your tabs and unsaved text intact.
+- **JShell**: a line typed right after JShell started again was lost; the input now waits until JShell is there.
+- **Build tasks**: a Maven or Gradle task chosen while the terminal was still opening could get lost; it now waits for the shell.
+- **Java language server**: its current builds need Java 25. It now runs on the newest JDK that is new enough while your project keeps its own JDK, and says which Java to install when none is, instead of waiting and giving up. Its first start in a project may take up to five minutes (it indexes the JDK) instead of giving up after one on a slow computer.
+- **French**: the settings search fits its field.
+
 ## 1.13.0
 
 - **Stop ends everything a program started**, and closing Logiq Studio, even after a crash, ends what still runs: the object bench and PHP's web server kept running before. A program that ends by itself leaves what it opened alone.

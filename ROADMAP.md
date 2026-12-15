@@ -646,26 +646,34 @@ identifier of its own.
 
 ---
 
-## 1.14 — The installed app tested on every change (planned)
+## 1.14 — The installed app tested on every change (2026-12-15)
 
 1.12.1 showed that the browser stand-in hides real bugs (moving components in the designer never worked). The
-manual tests with real input should run by themselves.
+manual tests with real input now run by themselves.
 
-- [ ] The driver from the manual tests (real mouse and keys over WebView2's debug port, screenshots) moves into the
-      repository as `e2e/`, with a set of journeys: starting with a file, keeping unsaved text, editing with
-      completion and snippets, running with keyboard input, the debugger, the GUI designer (draw, move, resize,
-      double-click), JUnit, JShell, a Git commit, the UML diagram following the code, the update window
-- [ ] The journeys run in CI on `windows-latest` after the release build, under their own app identifier and
-      profile (never the user's copy: the single-instance check would hand them to it); screenshots are kept when
-      one fails
-- [ ] CI installs what was never tried: JDK 17 and 21, Maven, Gradle, Kotlin, Python with its language server,
-      PHP with its language server, clang; each gets a short journey
-- [ ] An upgrade test before each release: install the previous version, let it update itself, check that the
-      session, unsaved text and settings come through
-- [ ] Screenshots of the main views in light and dark and in all four languages, compared with the last release
-      (catches text that no longer fits)
-- [ ] Coverage reports for the interface and Rust tests, to find what isn't tested (`actions.ts` and
-      `UmlView.tsx` are the largest files)
+- [x] The driver from the manual tests (real mouse and keys over WebView2's debug port, screenshots) is in the
+      repository as `e2e/`, with journeys: starting with a file, keeping unsaved text, editing with completion and
+      snippets, running with keyboard input, the debugger, the GUI designer (draw, move, resize, double-click,
+      run), JUnit (added by its own download), JShell (with an endless loop stopped), a Git commit, the UML diagram
+      following the code, the update window (from a local stand-in, with an update whose signature is refused).
+      A journey fails when a program it started outlives the app. They found bugs at once: a line typed into
+      JShell right after it started again was lost, a Maven or Gradle task chosen while the terminal was opening
+      never reached it, and the Java language server's current builds need Java 25 (with only JDK 21 it ended at
+      once while the app waited for it)
+- [x] The journeys run in CI on `windows-latest` after the release build, under their own app identifier
+      (`com.voltiq.logiq-studio-e2e`) and profile, never the user's copy: the runner refuses any other exe and any
+      debug port it didn't open. Screenshots are kept as a CI artifact
+- [x] CI installs what was never tried: JDK 17, 21 and 25, Kotlin, Python with `pylsp`, PHP with Intelephense
+      (Maven, Gradle and clang with clangd come with the runner); each has a short journey, and a missing tool
+      fails the run instead of skipping
+- [x] An upgrade test after each release: the previous version is installed, updates itself, and its open tabs,
+      unsaved text and settings must come through (the Release workflow's last job)
+- [x] Screenshots of the main views (the editor, settings, the UML diagram) in light and dark and in all four
+      languages, kept with each CI run; the journey fails when a text doesn't fit its button, tab, label or field
+      (the French settings search didn't)
+- [x] Coverage reports for the interface and Rust tests, as a CI artifact
+- [ ] Open: PHP completion through Intelephense answers with an empty list in CI, though it indexes its stubs and
+      gets the right text; the PHP server journey checks its error marks until that is understood
 
 ---
 
