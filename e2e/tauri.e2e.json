@@ -1,5 +1,23 @@
 {
   "identifier": "com.voltiq.logiq-studio-e2e",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Logiq Studio",
+        "width": 1480,
+        "height": 940,
+        "minWidth": 960,
+        "minHeight": 600,
+        "center": true,
+        "visible": false,
+        "decorations": false,
+        "dragDropEnabled": false,
+        "backgroundColor": "#0D0E11",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9360 --remote-allow-origins=http://127.0.0.1:9360"
+      }
+    ]
+  },
   "plugins": {
     "updater": {
       "endpoints": ["http://127.0.0.1:9361/latest.json"],

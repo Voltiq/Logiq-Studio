@@ -52,6 +52,8 @@ export async function launch({ exe, profile, port, args = [], env = {}, log, sho
       ...process.env,
       ...env,
       WEBVIEW2_USER_DATA_FOLDER: profile,
+      // An elevated app (as on CI runners) ignores this; the test build also asks for port 9360 itself
+      // (e2e/tauri.e2e.json), which WebView2 honours either way.
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-allow-origins=http://127.0.0.1:${port}`,
     },
     // What the app writes (a panic, say) goes to `log`.

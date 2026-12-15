@@ -93,6 +93,15 @@ jobs:
           Add-Content $env:GITHUB_OUTPUT "installer=$file"
           Add-Content $env:GITHUB_OUTPUT "version=$($tag.TrimStart('v'))"
 
+      # The runner runs programs elevated, and WebView2 then ignores WEBVIEW2_* variables; a machine policy it
+      # honours gives the installed app (and its restart after the update) the debug port.
+      - name: A debug port for the installed app
+        shell: pwsh
+        run: |
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty -Path $key -Name "logiq-studio.exe" -Value "--remote-debugging-port=9370 --remote-allow-origins=http://127.0.0.1:9370" -PropertyType String -Force | Out-Null
+
       - name: Install it, let it update, check what came through
         run: node e2e/upgrade.mjs "${{ steps.previous.outputs.installer }}" "${{ steps.previous.outputs.version }}"
 

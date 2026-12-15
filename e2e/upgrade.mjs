@@ -38,7 +38,8 @@ console.log(`Installed ${before}`);
 mkdirSync(project, { recursive: true });
 cpSync(join(HERE, "fixtures", "java"), project, { recursive: true });
 
-// The debug port; the restart after the update inherits it, through the installer.
+// The debug port: from this variable where the app runs unelevated, else from the WebView2 machine policy the
+// workflow sets (an elevated app ignores WEBVIEW2_* variables). The restart after the update gets it too.
 process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${PORT} --remote-allow-origins=http://127.0.0.1:${PORT}`;
 spawn(exe, [project], { stdio: "ignore", detached: true }).unref();
 if (!(await up())) fail("the installed version didn't start");
