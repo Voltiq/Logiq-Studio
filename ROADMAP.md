@@ -672,8 +672,8 @@ manual tests with real input now run by themselves.
       languages, kept with each CI run; the journey fails when a text doesn't fit its button, tab, label or field
       (the French settings search didn't)
 - [x] Coverage reports for the interface and Rust tests, as a CI artifact
-- [ ] Open: PHP completion through Intelephense answers with an empty list in CI, though it indexes its stubs and
-      gets the right text; the PHP server journey checks its error marks until that is understood
+- [x] PHP completion through Intelephense (1.14.1): asked while it indexes, Intelephense answers with nothing and
+      keeps that answer for the place until the text changes; the app no longer asks it then
 
 ---
 

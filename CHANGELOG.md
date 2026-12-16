@@ -2,6 +2,10 @@
 
 What changed in each version of Logiq Studio. The release workflow publishes a version's section as its release notes, and installed copies show it when they offer the update.
 
+## 1.14.1
+
+- **PHP completion**: right after Intelephense started, completion could stay empty at the place it was first asked for, even after a second Ctrl+Space. Intelephense gives an empty answer while it indexes and keeps it for that place; the app now doesn't ask it until it has finished.
+
 ## 1.14.0
 
 - **Tested in the real app on every change**: 22 journeys drive the release build with real mouse and key input, from typing and running to the debugger, the designer, JUnit, JShell, Git, the UML diagram and the update window, plus a short journey for each language and build tool. They run in CI with JDK 17, 21 and 25, Maven, Gradle, Kotlin, Python, PHP and C installed, and after each release the previous version must update itself with your tabs and unsaved text intact.
