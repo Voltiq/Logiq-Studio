@@ -18,12 +18,13 @@ import {
   LSPClient,
   LSPPlugin,
   renameKeymap,
-  serverCompletion,
+  serverCompletionSource,
   signatureHelp,
   type Transport,
 } from "@codemirror/lsp-client";
 import { keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { Prec } from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
+import { autocompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { api, errorText } from "../lib/api";
 import { get, openMenu, set, toast } from "../lib/store";
 import { t } from "../lib/i18n";
@@ -297,6 +298,19 @@ const autoSync = ViewPlugin.fromClass(
   },
 );
 
+/** The clients whose server says it is indexing (Intelephense: indexingStarted … indexingEnded). */
+const indexing = new WeakSet<LSPClient>();
+
+/**
+ * Completion from the server, but not while it indexes: Intelephense answers with nothing then, and keeps that
+ * answer for the place until the text changes, so a Ctrl+Space there afterwards would show nothing again.
+ */
+const readyCompletion: CompletionSource = (ctx) => {
+  const plugin = ctx.view && LSPPlugin.get(ctx.view);
+  if (plugin && indexing.has(plugin.client)) return null;
+  return serverCompletionSource(ctx);
+};
+
 function newClient(rootUri: string | undefined, initializationOptions?: unknown, timeout = 8000): LSPClient {
   return new LSPClient({
     rootUri,
@@ -320,10 +334,19 @@ function newClient(rootUri: string | undefined, initializationOptions?: unknown,
         return true;
       },
       "language/progressReport": () => true,
+      indexingStarted: (c) => {
+        indexing.add(c);
+        return true;
+      },
+      indexingEnded: (c) => {
+        indexing.delete(c);
+        return true;
+      },
       "$/progress": () => true,
     },
     extensions: [
-      serverCompletion(),
+      autocompletion(),
+      { editorExtension: EditorState.languageData.of(() => [{ autocomplete: readyCompletion }]) },
       hoverTooltips(),
       signatureHelp(),
       { clientCapabilities: { textDocument: { codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ["quickfix", "refactor", "source", "source.organizeImports"] } }, resolveSupport: { properties: ["edit"] } } } } },
